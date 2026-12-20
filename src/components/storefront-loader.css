@@ -1,0 +1,43 @@
+.storefront-loader {
+  position: fixed; inset: 0; z-index: 200;
+  display: grid; place-items: center; padding: 1.5rem;
+  background: radial-gradient(ellipse at 48% 44%,#fffbf4,var(--color-paper) 65%);
+  color: var(--color-ink); text-align: center;
+  opacity: 1; visibility: visible; pointer-events: auto;
+}
+.storefront-loader[data-open="false"] {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .5s var(--ease-silk),visibility 0s .5s;
+}
+.storefront-loader-panel { width: min(100%, 20rem); }
+.storefront-loader-mark {
+  display: block; font: 400 clamp(2rem,8vw,3rem)/1 var(--font-serif);
+  letter-spacing: .18em; padding-inline-start: .18em;
+}
+.storefront-loader-season {
+  color: var(--color-subtext); font: 500 .75rem/1.35 var(--font-sans);
+  letter-spacing: .1em; text-transform: uppercase; margin: .55rem 0 1.9rem;
+}
+.storefront-loader-caption { color: var(--color-subtext); font-size: .875rem; min-height: 1.4em; }
+.storefront-loader-rule {
+  position: relative; height: 2px; margin-block: .75rem .5rem;
+  overflow: hidden; background: var(--color-rule);
+}
+.storefront-loader-rule span {
+  display: block; width: 100%; height: 100%; background: var(--color-ink);
+  transform: scaleX(var(--loader-progress,0));
+  transform-origin: left; transition: transform .22s var(--ease-silk);
+}
+.storefront-loader-rule[data-indeterminate] span { width: 35%; animation: storefront-load 1.2s ease-in-out infinite alternate; }
+@keyframes storefront-load { from { transform: translateX(0); } to { transform: translateX(186%); } }
+.storefront-loader-count { color: var(--color-subtext); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.storefront-loader-retry {
+  min-height: 44px; margin-block-start: .9rem; padding: 0 1.4rem;
+  border: 1px solid var(--color-ink); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase;
+  transition: background-color .25s var(--ease-silk),color .25s var(--ease-silk);
+}
+.storefront-loader-retry:hover { background: var(--color-ink); color: var(--color-paper); }
+@media (prefers-reduced-motion: reduce) {
+  .storefront-loader[data-open="false"],.storefront-loader-rule span,.storefront-loader-retry { transition: none; }
+  .storefront-loader-rule[data-indeterminate] span { animation: none; transform: scaleX(1); }
+}

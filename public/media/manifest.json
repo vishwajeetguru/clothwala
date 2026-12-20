@@ -1,0 +1,190 @@
+{
+ "looks": [
+  {
+   "id": "01",
+   "src": "/media/looks/look-01.webp",
+   "w": 596,
+   "h": 1600
+  },
+  {
+   "id": "02",
+   "src": "/media/looks/look-02.webp",
+   "w": 596,
+   "h": 1600
+  },
+  {
+   "id": "03",
+   "src": "/media/looks/look-03.webp",
+   "w": 663,
+   "h": 1600
+  },
+  {
+   "id": "04",
+   "src": "/media/looks/look-04.webp",
+   "w": 674,
+   "h": 1600
+  },
+  {
+   "id": "05",
+   "src": "/media/looks/look-05.webp",
+   "w": 512,
+   "h": 1600
+  },
+  {
+   "id": "06",
+   "src": "/media/looks/look-06.webp",
+   "w": 576,
+   "h": 1600
+  },
+  {
+   "id": "07",
+   "src": "/media/looks/look-07.webp",
+   "w": 675,
+   "h": 1600
+  },
+  {
+   "id": "08",
+   "src": "/media/looks/look-08.webp",
+   "w": 615,
+   "h": 1600
+  }
+ ],
+ "products": {
+  "01": [
+   {
+    "src": "/media/products/p-01-1.webp",
+    "w": 366,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-01-2.webp",
+    "w": 480,
+    "h": 635
+   },
+   {
+    "src": "/media/products/p-01-3.webp",
+    "w": 413,
+    "h": 415
+   }
+  ],
+  "02": [
+   {
+    "src": "/media/products/p-02-1.webp",
+    "w": 500,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-02-2.webp",
+    "w": 340,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-02-3.webp",
+    "w": 521,
+    "h": 358
+   }
+  ],
+  "03": [
+   {
+    "src": "/media/products/p-03-1.webp",
+    "w": 417,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-03-2.webp",
+    "w": 393,
+    "h": 178
+   },
+   {
+    "src": "/media/products/p-03-3.webp",
+    "w": 489,
+    "h": 309
+   }
+  ],
+  "04": [
+   {
+    "src": "/media/products/p-04-1.webp",
+    "w": 476,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-04-2.webp",
+    "w": 356,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-04-3.webp",
+    "w": 460,
+    "h": 350
+   }
+  ],
+  "05": [
+   {
+    "src": "/media/products/p-05-1.webp",
+    "w": 569,
+    "h": 631
+   },
+   {
+    "src": "/media/products/p-05-2.webp",
+    "w": 382,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-05-3.webp",
+    "w": 500,
+    "h": 274
+   }
+  ],
+  "06": [
+   {
+    "src": "/media/products/p-06-1.webp",
+    "w": 561,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-06-2.webp",
+    "w": 353,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-06-3.webp",
+    "w": 451,
+    "h": 286
+   }
+  ],
+  "07": [
+   {
+    "src": "/media/products/p-07-1.webp",
+    "w": 506,
+    "h": 652
+   },
+   {
+    "src": "/media/products/p-07-2.webp",
+    "w": 458,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-07-3.webp",
+    "w": 467,
+    "h": 302
+   }
+  ],
+  "08": [
+   {
+    "src": "/media/products/p-08-1.webp",
+    "w": 372,
+    "h": 760
+   },
+   {
+    "src": "/media/products/p-08-2.webp",
+    "w": 524,
+    "h": 750
+   },
+   {
+    "src": "/media/products/p-08-3.webp",
+    "w": 492,
+    "h": 349
+   }
+  ]
+ }
+}

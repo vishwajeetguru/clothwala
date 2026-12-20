@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" role="img" aria-label="Studio Odaline S/O monogram">
+  <g stroke="#3a2f25" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="50" cy="50" r="46" stroke-width="1.15"/>
+    <circle cx="50" cy="50" r="42.4" stroke-width=".65"/>
+    <circle cx="50" cy="50" r="32" stroke-width=".65"/>
+    <path d="m50 4 32.5 13.5L96 50 82.5 82.5 50 96 17.5 82.5 4 50l13.5-32.5z" stroke-width=".7"/>
+    <path d="m50 7 43 43-43 43L7 50zM19.6 19.6h60.8v60.8H19.6z" stroke-width=".58"/>
+    <circle cx="50" cy="10.8" r="2" fill="#fbf9f6" stroke-width=".65"/>
+    <circle cx="89.2" cy="50" r="2" fill="#fbf9f6" stroke-width=".65"/>
+    <circle cx="50" cy="89.2" r="2" fill="#fbf9f6" stroke-width=".65"/>
+    <circle cx="10.8" cy="50" r="2" fill="#fbf9f6" stroke-width=".65"/>
+    <path d="M51 46c-9 3-13 10-13 17 0 8 5 14 13 14 9 0 15-7 15-16 0-7-4-13-9-15-2-1-4-1-6 0z" stroke-width="1.7"/>
+    <path d="M60 35c-2-5-7-8-13-7-8 1-11 8-7 13 2 3 7 6 12 8 9 4 12 8 11 14-2 7-11 10-18 7-4-2-7-6-8-11M60 28v11" stroke-width="1.9"/>
+  </g>
+</svg>

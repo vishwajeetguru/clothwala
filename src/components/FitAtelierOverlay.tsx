@@ -28,6 +28,8 @@ const FIELDS = [
 
 export default function FitAtelierOverlay({open, lookIndex, productName, size, unit, onSize, onUnit, onConfirm, onClose, notice}: Props) {
   const sizes = useRef<HTMLDivElement>(null);
+  const details = useRef<HTMLDivElement>(null);
+  const compactClose = useRef<HTMLButtonElement>(null);
   const lastWheel = useRef(-Infinity);
   const current = useRef({size, onSize});
   current.current = {size, onSize};
@@ -39,7 +41,10 @@ export default function FitAtelierOverlay({open, lookIndex, productName, size, u
     const group = sizes.current;
     if (!group) return;
     lastWheel.current = -Infinity;
-    group.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({preventScroll: true});
+    if (details.current) details.current.scrollTop = 0;
+    const first = window.matchMedia('(max-width: 640px)').matches ? compactClose.current :
+      group.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    first?.focus({preventScroll: true});
     function wheel(event: WheelEvent) {
       if (event.ctrlKey || event.metaKey || !event.deltaY) return;
       const {size, onSize} = current.current;
@@ -91,8 +96,10 @@ export default function FitAtelierOverlay({open, lookIndex, productName, size, u
           <h2 id="fit-atelier-title">FIT ATELIER</h2>
           <p className="fit-look-title font-serif italic">Look {pad2(lookIndex + 1)} <span aria-hidden="true">•</span> {looks[lookIndex]?.title}</p>
           <p className="sr-only" id="fit-product-name">{productName}</p>
+          <button ref={compactClose} type="button" className="fit-close-compact" aria-label="Close Fit Atelier" onClick={onClose}>×</button>
         </header>
 
+        <div className="fit-card-scroll" ref={details}>
         <div className="fit-size-section">
           <div ref={sizes} className="fit-size-picker" role="group" aria-label="Select size" onKeyDown={sizeKeys}>
             {FIT_SIZES.map(value => <button key={value} type="button" data-fit-size={value} className="font-wide" aria-pressed={value === size} onClick={() => onSize(value)}>{value}</button>)}
@@ -124,6 +131,7 @@ export default function FitAtelierOverlay({open, lookIndex, productName, size, u
           <span aria-hidden="true" data-selected={unit === 'in'}>INCHES</span>
         </button>
         <p className="fit-estimate">Illustrative measurements, not a manufacturer size chart.</p>
+        </div>
 
         <div className="fit-actions">
           <button type="button" data-fit-confirm="" className="fit-confirm font-wide uppercase" onClick={onConfirm}>Confirm size {size} &amp; add to bag</button>

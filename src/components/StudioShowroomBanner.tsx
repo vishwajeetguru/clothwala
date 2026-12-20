@@ -1,5 +1,5 @@
 import {publicAsset} from '../lib/public-asset';
-import {useState, type CSSProperties} from 'react';
+import {useId, useRef, useState, type CSSProperties} from 'react';
 import {price} from '../content';
 import type {Brand, ShowroomProduct} from '../lib/brands';
 import './studio-showroom-banner.css';
@@ -23,47 +23,64 @@ const photoPage = 'https://www.pexels.com/photo/clothes-hanging-on-a-boutique-54
 const cropOffset = (y: number, top: number, span: number, ratio: number) => `${((y - top) / span - .5) * 100 / ratio}cqw`;
 
 export default function StudioShowroomBanner({brand, onOpen, onQuickAdd}: Props) {
-  const [activeKey, setActiveKey] = useState<string | null>('camel-overcoat');
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const selectionId = useId();
+  const activeTrigger = useRef<HTMLButtonElement | null>(null);
+  const selected = brand.products.find(item => item.id === `brand:${brand.id}:${activeKey}`);
+
+  function closeSelection() {
+    setActiveKey(null);
+    activeTrigger.current?.focus({preventScroll: true});
+  }
   return (
     <figure className="studio-photo" aria-label="Photographic showroom with shoppable collection links"
-      onKeyDown={event => {if (event.key === 'Escape' && activeKey) {event.preventDefault();setActiveKey(null);}}}>
-      <picture>
-        <source media="(width < 48rem)" srcSet={publicAsset('media/showroom/studio-interior-phone.webp')} />
-        <img className="studio-photo-image" src={publicAsset('media/showroom/studio-interior-wide.webp')} alt="Sunlit fashion boutique with tall wood-framed windows, garment rails, folded layers and a pale stone fireplace."
-          width={1900} height={532} decoding="async" fetchPriority="high" />
-      </picture>
-      <div className="studio-photo-targets">
-        {pins.map(({key,x,y}) => {
-          const product = brand.products.find(item => item.id === `brand:${brand.id}:${key}`);
-          if (!product) return null;
-          const active = activeKey === key;
-          return (
-            <div key={key} className="studio-photo-marker"
-              data-photo-active={active || undefined} data-popup-above={y > 59 || undefined}
-              style={{'--photo-x': `${x}%`, '--photo-y-wide': cropOffset(y, 33.8, 41.9, 3.575), '--photo-y-phone': cropOffset(y, 16.3, 78.2, 1.915)} as CSSProperties}>
-              <button type="button" className="studio-photo-dot"
-                aria-label={`Explore ${product.name}`} aria-expanded={active}
-                aria-controls={active ? 'studio-photo-selection' : undefined}
-                onClick={() => setActiveKey(active ? null : key)}>
-                <span aria-hidden="true" />
-              </button>
-              {active && (
-                <div id="studio-photo-selection" className="studio-photo-preview">
-                  <button type="button" className="studio-photo-view" onClick={() => onOpen(product)} aria-haspopup="dialog"
-                    aria-label={`Quick view ${product.name}, ${price(product.price)}`}>
-                    {product.name}<span aria-hidden="true"> • </span>{price(product.price)}
-                  </button>
-                  <button type="button" className="studio-photo-add" onClick={() => onQuickAdd(product)} aria-label={`Quick add ${product.name}`}>+</button>
-                </div>
-              )}
-            </div>
-          );
-        })}
+      onKeyDown={event => {if (event.key === 'Escape' && activeKey) {event.preventDefault();closeSelection();}}}>
+      <div className="studio-photo-frame">
+        <picture>
+          <source media="(width < 48rem)" srcSet={publicAsset('media/showroom/studio-interior-phone.webp')} />
+          <img className="studio-photo-image" src={publicAsset('media/showroom/studio-interior-wide.webp')} alt="Sunlit fashion boutique with tall wood-framed windows, garment rails, folded layers and a pale stone fireplace."
+            width={1900} height={532} decoding="async" fetchPriority="high" />
+        </picture>
+        <div className="studio-photo-targets">
+          {pins.map(({key,x,y}) => {
+            const product = brand.products.find(item => item.id === `brand:${brand.id}:${key}`);
+            if (!product) return null;
+            const active = activeKey === key;
+            return (
+              <div key={key} className="studio-photo-marker"
+                  style={{'--photo-x': `${x}%`, '--photo-y-wide': cropOffset(y, 33.8, 41.9, 3.575), '--photo-y-phone': cropOffset(y, 16.3, 78.2, 1.915)} as CSSProperties}>
+                <button type="button" className="studio-photo-dot"
+                  aria-label={`Explore ${product.name}`} aria-expanded={active}
+                  aria-controls={selectionId}
+                  onClick={event => {
+                    activeTrigger.current = event.currentTarget;
+                    setActiveKey(active ? null : key);
+                  }}>
+                  <span aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="studio-photo-caption">
+          <a href={photoPage} target="_blank" rel="noreferrer" aria-label="Reference interior photo by Arina Krasnikova on Pexels (opens in a new tab)">Reference interior · Arina Krasnikova</a>
+          <span>Tap hotspots to explore the showroom <span aria-hidden="true">·</span> {brand.bestsellers} curated bestsellers</span>
+        </div>
       </div>
-      <figcaption className="studio-photo-caption">
-        <a href={photoPage} target="_blank" rel="noreferrer" aria-label="Reference interior photo by Arina Krasnikova on Pexels (opens in a new tab)">Reference interior · Arina Krasnikova</a>
-        <span>Tap hotspots to explore the showroom <span aria-hidden="true">·</span> {brand.bestsellers} curated bestsellers</span>
-      </figcaption>
+      <div id={selectionId} className="studio-photo-selection">
+        <p className="sr-only" role="status">{selected ? `${selected.name}, ${price(selected.price)}. Quick view and add below the showroom photo.` : ''}</p>
+        {selected && <div className="studio-photo-preview">
+          <p className="studio-photo-selection-copy">
+            <strong>{selected.name}</strong>
+            <span>{price(selected.price)}</span>
+          </p>
+          <button type="button" className="studio-photo-view" onClick={() => onOpen(selected)}
+            aria-haspopup="dialog" aria-label={`Quick view ${selected.name}, ${price(selected.price)}`}>Quick view</button>
+          <button type="button" className="studio-photo-add" onClick={() => onQuickAdd(selected)}
+            aria-label={`Quick add ${selected.name}`}>+</button>
+          <button type="button" className="studio-photo-close" onClick={closeSelection} aria-label="Close showroom preview">×</button>
+        </div>}
+      </div>
     </figure>
   );
 }

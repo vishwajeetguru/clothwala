@@ -378,9 +378,14 @@
   .brand-showroom :is(.studio-brand-type,.showroom-identity) h1 { font-size: clamp(1.54rem, 6.55vw, 2.2rem); }
   .brand-showroom .studio-meta { gap: .34rem; }
   .brand-showroom .studio-meta ul { font-size: var(--showroom-ui); }
-  .brand-showroom .studio-brandline { grid-template-columns: auto minmax(0,1fr) auto; align-items: center; }
+  .brand-showroom .studio-brandline { grid-template-columns: auto minmax(0,1fr); align-items: center; }
   .brand-showroom .studio-brandline .studio-crest { width: clamp(2rem, 10vw, 3.25rem); }
-  .brand-showroom .studio-brandline .studio-brand-actions { max-width: 7rem; }
+  .brand-showroom .studio-brandline .studio-brand-actions {
+    grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+    gap: .4rem; min-width: 0;
+  }
+  .brand-showroom .studio-brandline .studio-follow { min-height: 44px; white-space: normal; }
+  .brand-showroom .studio-brand-actions .studio-switch { max-width: 60%; }
   .brand-showroom .studio-product-details { align-items: end; padding: .63rem .55rem; }
 }
 .showroom-photo-unavailable {

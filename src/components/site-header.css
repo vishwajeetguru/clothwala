@@ -101,3 +101,22 @@
   .site-header-menu-panel { animation: none; }
   .site-header-nav a, .site-header-nav a span, .site-header .bag-count { transition: none; animation: none; }
 }
+
+/* Keep all navigation available in one row without sacrificing the model
+   frame on short, wide handsets. Narrower phones retain the two-row header. */
+@media (38rem <= width < 48rem) and (orientation: landscape) and (height <= 480px) {
+  .site-header:has(+ .stage-bg) .site-header-inner {
+    --header-padding: .75rem;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: minmax(2.75rem, auto);
+    grid-template-areas: 'menu nav logo utilities';
+    column-gap: .85rem;
+    min-height: 2.75rem;
+  }
+  .site-header:has(+ .stage-bg) .site-header-nav {
+    border-top: 0;
+    padding-inline: 0;
+  }
+  .site-header:has(+ .stage-bg) .site-header-nav ul { gap: .85rem; }
+  .site-header:has(+ .stage-bg) .site-header-nav a { min-height: 44px; }
+}

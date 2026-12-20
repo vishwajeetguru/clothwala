@@ -2,6 +2,8 @@ import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useStat
 import {BRANDS, type ShowroomProduct} from './lib/brands';
 import {collectionImageCount, prepareCollection, type CollectionAssets} from './lib/assets';
 import StorefrontLoader from './components/StorefrontLoader';
+import ShopLookDrawer from './components/ShopLookDrawer';
+import {BAG_STORAGE, SAVED_STORAGE, persistShopState, restoreBag, restoreSaved} from './lib/shop-storage';
 import BagDrawer from './components/BagDrawer';
 import {addPiece, bagLineKey, changeQuantity, changeSize, defaultSizeFor, sizesFor, type BagItem} from './lib/bag';
 import Cursor from './components/Cursor';
@@ -253,10 +255,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', escape);
   }, [fitAtelierOpen, closeFit]);
 
-  const [bag, setBag] = useState<BagItem[]>([]);
+  const [bag, setBag] = useState<BagItem[]>(restoreBag);
   const [bagOpen, setBagOpen] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
-  const [saved, setSaved] = useState<SavedItem[]>([]);
+  const [saved, setSaved] = useState<SavedItem[]>(restoreSaved);
+  const [shopLook, setShopLook] = useState<number | null>(null);
+  useEffect(() => {persistShopState(BAG_STORAGE,bag);},[bag]);
+  useEffect(() => {persistShopState(SAVED_STORAGE,saved);},[saved]);
   const [savedOpen, setSavedOpen] = useState(false);
   const openSaved = useCallback(() => {closeFit(false);setSavedOpen(true);}, [closeFit]);
   const closeSaved = useCallback(() => setSavedOpen(false), []);
@@ -273,6 +278,7 @@ export default function App() {
       : [...items, {id, lookIndex, productIndex, addedAt}]);
   };
   const clearStageModes = useCallback(() => {
+    setShopLook(null);
     leaveReviews();
     closeWipe();
     closeFit(false);
@@ -316,7 +322,7 @@ export default function App() {
     navigate('collection');
     goToLook(index);
     setSavedOpen(false);
-    if (page === 'collection') window.dispatchEvent(new Event('shop-look'));
+    setShopLook(index);
   };
 
   const openOverview = useCallback(() => {closeFit(false);setOverviewOpen(true);}, [closeFit]);
@@ -467,7 +473,8 @@ export default function App() {
             <div className="mt-[1.2rem] flex items-center gap-[1.6rem]" data-in style={d(1.02)}>
               <button
                 type="button"
-                onClick={() => {window.dispatchEvent(new Event('shop-look'));}}
+                aria-haspopup="dialog" aria-controls="shop-look-drawer"
+                onClick={() => setShopLook(active)}
                 className="shop font-wide text-shop uppercase"
               >
                 Shop the look
@@ -499,10 +506,8 @@ export default function App() {
               <p className="font-serif review-look-num">Look {pad2(reviewLook + 1)}</p>
             </div>
             <div className="review-anchor-actions font-wide">
-              <button type="button" onClick={() => {
-                setReviewRailCollapsed(false);
-                window.dispatchEvent(new Event('shop-look'));
-              }}>Shop the look</button>
+              <button type="button" aria-haspopup="dialog" aria-controls="shop-look-drawer"
+                onClick={() => setShopLook(reviewLook)}>Shop the look</button>
               <span aria-hidden="true">•</span>
               <button type="button" aria-expanded={allReviews} onClick={() => {
                 setExpandedReview(null);
@@ -528,6 +533,8 @@ export default function App() {
       </> : null}
       <LookbookGrid open={overviewOpen} active={active} onClose={closeOverview} onSelect={openLook} />
       <SavedDrawer open={savedOpen} items={saved} onDismiss={closeSaved} onRemove={removeSaved} onAdd={addSaved} onMoveAll={moveSaved} onShopLook={shopSavedLook} />
+      {page === 'collection' && collection && !booting && <ShopLookDrawer lookIndex={shopLook} packshots={collection.packshots} bagCount={bagCount}
+        onClose={() => setShopLook(null)} onAdd={add} onBag={openBag} />}
       <BagDrawer open={bagOpen} items={bag} onDismiss={closeBag} onSize={chooseSize} onQuantity={adjustQuantity} onRemove={removePiece} />
     </div>
     <StorefrontLoader open={booting} section={page === 'brands' ? 'brands' : 'collection'}

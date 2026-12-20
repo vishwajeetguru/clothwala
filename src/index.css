@@ -699,3 +699,22 @@
 @media (48rem <= width < 64rem) {
   [data-runway] .runway-heading h1 { max-width: 16rem; }
 }
+
+/* Short landscape phones: put editorial copy beside, not above and below,
+   the measured model frame. The special modes keep their own positioning. */
+@media (width < 48rem) and (orientation: landscape) and (height <= 480px) {
+  [data-runway]:not([data-fit-stage], [data-review-stage], [data-wipe-stage]) {
+    grid-template-columns: minmax(0, 1fr) minmax(10rem, 35%);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  [data-runway]:not([data-fit-stage], [data-review-stage], [data-wipe-stage]) > [data-runway-model-area] {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  [data-runway]:not([data-fit-stage], [data-review-stage], [data-wipe-stage]) .runway-heading {
+    grid-area: 1 / 2 / 2 / 3;
+    align-self: end;
+  }
+  [data-runway]:not([data-fit-stage], [data-review-stage], [data-wipe-stage]) .runway-controls {
+    grid-area: 2 / 2 / 3 / 3;
+  }
+}

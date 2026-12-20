@@ -108,3 +108,42 @@
   [data-collection-rail]:not([data-collapsed-review-rail]) { width: 20rem; }
   [data-collection-rail] .rail-card-detail { padding-inline: 1rem; }
 }
+
+/* Small viewports cannot stack a legible name, price and actions beneath
+   every image. Give media and details independent columns instead. */
+@media (width <= 365px), (width < 48rem) and (orientation: landscape) and (height <= 480px) {
+  [data-collection-rail] .rail-track > .card {
+    display: grid;
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    width: clamp(13rem, 71vw, 15rem);
+  }
+  [data-collection-rail] .card > div:has(> [data-shot]) { grid-area: 1 / 1 / 2 / 2; }
+  [data-collection-rail] .card [data-shot] { inset: .3rem .45rem; }
+  [data-collection-rail] .rail-card-detail {
+    grid-area: 1 / 2 / 2 / 3;
+    align-items: center;
+    padding: 0 .38rem 0 0;
+    gap: .2rem;
+  }
+  [data-collection-rail] .rail-product-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  [data-collection-rail] .rail-card-detail .plus { width: 2.25rem; height: 2.5rem; }
+  [data-collection-rail] .rail-quick-size { grid-area: 2 / 1 / 3 / 3; }
+  [data-collection-rail] .card .heart { inset: .12rem auto auto .08rem; }
+  [data-collection-rail] .card[data-size-expanded] .rail-card-detail { padding-bottom: 0; }
+}
+@media (width <= 365px) and (orientation: portrait) {
+  .stage-bg:not(:has(> [data-fit-stage], > [data-review-stage], > [data-wipe-stage])) > [data-collection-rail] {
+    height: clamp(8.25rem, 24svh, 10rem);
+  }
+}
+@media (width < 48rem) and (orientation: landscape) and (height <= 480px) {
+  .stage-bg:not(:has(> [data-fit-stage], > [data-review-stage], > [data-wipe-stage])) > [data-collection-rail] {
+    height: 7rem;
+  }
+}

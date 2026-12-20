@@ -876,5 +876,5 @@ function stageIsPinned() {
 }
 
 function overlayHasInput() {
-  return stageIsPinned() || document.querySelector('[data-storefront-busy],dialog[data-bag-drawer][open],dialog[data-lookbook-overview][open],dialog[data-saved-drawer][open]') !== null;
+  return stageIsPinned() || document.querySelector('[data-storefront-busy],dialog[data-bag-drawer][open],dialog[data-lookbook-overview][open],dialog[data-saved-drawer][open],dialog[data-shop-look-drawer][open]') !== null;
 }

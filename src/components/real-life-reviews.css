@@ -282,3 +282,14 @@
 @media (width < 48rem) and (height <= 495px) {
   .review-bands .review-card-title { display: none; }
 }
+
+.review-size-options { min-width: 0; margin-top: .55rem; color: var(--review-ink); font: 500 .76rem/1.3 var(--font-sans); }
+.review-size-options legend { margin-bottom: .33rem; }
+.review-size-options > div { display: flex; flex-wrap: wrap; gap: .25rem; }
+.review-size-options button {
+  min-width: 44px; min-height: 44px; border: 1px solid var(--review-line); border-radius: .35rem;
+  background: var(--review-paper); padding: .25rem .36rem; font: inherit; color: inherit;
+}
+.review-size-options button[aria-pressed="true"] { color: var(--color-paper); background: var(--review-ink); border-color: var(--review-ink); }
+.review-add:disabled { opacity: .55; cursor: not-allowed; }
+.review-add:disabled:hover { background: var(--color-ink); }

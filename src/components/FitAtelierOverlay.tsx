@@ -42,7 +42,8 @@ export default function FitAtelierOverlay({open, lookIndex, productName, size, u
     if (!group) return;
     lastWheel.current = -Infinity;
     if (details.current) details.current.scrollTop = 0;
-    const first = window.matchMedia('(max-width: 640px)').matches ? compactClose.current :
+    const compact = compactClose.current;
+    const first = compact && compact.getClientRects().length > 0 ? compact :
       group.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
     first?.focus({preventScroll: true});
     function wheel(event: WheelEvent) {

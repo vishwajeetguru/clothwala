@@ -238,8 +238,8 @@ function webGLRunway(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTMLDi
     let sh = 1;
     let ox = 0;
     let oy = 0;
-    let fitStage = {x: 0, y: 0, w: 0, h: 0, mobile: false};
-    let wipeLayout = false;
+    let fitStage = {x: 0, y: 0, w: 0, h: 0, mobile: false, compactFit: false};
+    let wipeLayout = false, fitLayout = false;
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       const r = canvas.getBoundingClientRect();
@@ -260,6 +260,7 @@ function webGLRunway(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTMLDi
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
     ro.observe(area);
+    ro.observe(stage);
 
     // ---- draw ---------------------------------------------------------
     const hits: Hit[] = [];
@@ -275,7 +276,12 @@ function webGLRunway(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTMLDi
     const draw = (_dt: number, time: number) => {
       if (gl.isContextLost()) return;
       if (photos[wrap(Math.round(motion.p))]?.naturalWidth) motion.introStarted = true;
-      if (wipeLayout !== motion.wipeOpen) { wipeLayout = motion.wipeOpen; resize(); }
+      const fitOpen = motion.fitZoomTarget > 0;
+      if (wipeLayout !== motion.wipeOpen || fitLayout !== fitOpen) {
+        wipeLayout = motion.wipeOpen;
+        fitLayout = fitOpen;
+        resize();
+      }
       const wipeMobile = wipeLayout && fitStage.mobile;
       let publishedWipe = false;
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -481,8 +487,8 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
     canvas.dataset.renderer = 'canvas2d';
     const area = stage.querySelector<HTMLElement>('[data-runway-model-area]') ?? stage;
     let sw = 1, sh = 1, ox = 0, oy = 0;
-    let fitStage = {x: 0, y: 0, w: 0, h: 0, mobile: false};
-    let wipeLayout = false;
+    let fitStage = {x: 0, y: 0, w: 0, h: 0, mobile: false, compactFit: false};
+    let wipeLayout = false, fitLayout = false;
     const resize = () => {
       const r = canvas.getBoundingClientRect(), rect = area.getBoundingClientRect();
       fitStage = stageBox(stage, r);
@@ -496,6 +502,7 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(area);
+    ro.observe(stage);
     const n = looks.length;
     const hits: Hit[] = [];
     const order = looks.map((_,i) => i);
@@ -509,7 +516,12 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
       lastDraw = time;
       if (figures[wrap(Math.round(motion.p))]?.naturalWidth) motion.introStarted = true;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (wipeLayout !== motion.wipeOpen) { wipeLayout = motion.wipeOpen; resize(); }
+      const fitOpen = motion.fitZoomTarget > 0;
+      if (wipeLayout !== motion.wipeOpen || fitLayout !== fitOpen) {
+        wipeLayout = motion.wipeOpen;
+        fitLayout = fitOpen;
+        resize();
+      }
       const wipeMobile = wipeLayout && fitStage.mobile;
       let publishedWipe = false;
       const W = sw, H = sh, p = motion.p, bs = H / 900;
@@ -776,10 +788,13 @@ function keepPaintInsideArea(canvas: HTMLCanvasElement, backing: DOMRect, area: 
 }
 
 
-// Read layout on resize only; publish the same CSS-pixel box that the renderer paints.
+// Recheck geometry only on resize or a mode change. The Fit card's CSS
+// container query owns its layout, so both renderers read that same choice.
 function stageBox(stage: HTMLElement, backing: DOMRect) {
   const r = stage.getBoundingClientRect();
-  return {x: r.left - backing.left, y: r.top - backing.top, w: r.width, h: r.height, mobile: window.matchMedia('(width < 48rem)').matches};
+  const card = stage.querySelector('.fit-card');
+  const compactFit = card ? getComputedStyle(card).getPropertyValue('--fit-compact').trim() === '1' : false;
+  return {x: r.left - backing.left, y: r.top - backing.top, w: r.width, h: r.height, mobile: window.matchMedia('(width < 48rem)').matches, compactFit};
 }
 
 type StageBox = ReturnType<typeof stageBox>;
@@ -821,7 +836,7 @@ function fitDepth(index: number, slotOffset: number) {
 }
 
 function fitPose(stage: StageBox, h: number, cx: number, feet: number, weight: number) {
-  const narrow = stage.w <= 640;
+  const narrow = stage.compactFit;
   const height = narrow
     ? Math.min(stage.h * 0.48, stage.w * 1.12)
     : Math.min(h * 1.10, stage.h * 0.91, stage.w * 0.88);

@@ -9,7 +9,7 @@ const POPLIN_PHONE_SNIPPETS = [
   'Pockets are deep & practical.',
 ];
 const height = (inches: number) => `${Math.floor(inches / 12)}′${inches % 12}″`;
-import {defaultSizeFor, sizesFor} from '../lib/bag';
+import {sizesFor} from '../lib/bag';
 import {loadManifest, type Manifest} from '../lib/assets';
 import {reviewsFor, type ReviewNote} from '../lib/reviews';
 import './real-life-reviews.css';
@@ -29,6 +29,7 @@ export default function RealLifeReviews({lookIndex, open, expandedId, onExpand, 
   const chosen = notes.find(note => note.id === expandedId);
   const [images, setImages] = useState<Manifest['looks']>();
   const [notice, setNotice] = useState('');
+  const [picked, setPicked] = useState<{note: string; size: string}>();
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(width < 48rem)').matches);
   useEffect(() => {
     const query = window.matchMedia('(width < 48rem)');
@@ -59,6 +60,7 @@ export default function RealLifeReviews({lookIndex, open, expandedId, onExpand, 
     }
     if (!open) returnFocus.current = null;
     setNotice('');
+    setPicked(undefined);
   }, [open, allOpen, expandedId]);
 
   if (!open || !look || !notes.length) return null;
@@ -71,9 +73,9 @@ export default function RealLifeReviews({lookIndex, open, expandedId, onExpand, 
   const pct = Math.round(notes.filter(note => note.fit === 'True to size').length * 100 / notes.length);
   const range = notes.map(note => note.heightInches);
   const chosenProduct = chosen && look.products[chosen.productIndex];
-  const chosenSize = chosen && chosenProduct
-    ? sizesFor(chosenProduct.kind).includes(chosen.size) ? chosen.size : defaultSizeFor(chosenProduct.kind)
-    : '';
+  const productSizes = chosenProduct ? sizesFor(chosenProduct.kind) : [];
+  const oneSize = productSizes.length === 1 ? productSizes[0] : undefined;
+  const chosenSize = oneSize ?? (picked && picked.note === chosen?.id && productSizes.includes(picked.size) ? picked.size : '');
   function rememberTrigger() {
     if (returnFocus.current) return;
     if (document.activeElement instanceof HTMLElement) returnFocus.current = document.activeElement;
@@ -155,11 +157,24 @@ export default function RealLifeReviews({lookIndex, open, expandedId, onExpand, 
                 </div>
               </div>
               <p className="review-disclosure">Illustrative fit note. Not a verified purchase.</p>
-              <button type="button" className="review-add font-wide uppercase" onClick={() => {
-                if (!onAdd(chosen.productIndex, chosenSize)) setNotice('Bag limit reached for this size.');
-              }}><span>Select size {chosenSize}<span className="review-add-mobile-copy"> &amp; add to bag</span></span>
-                <span><span className="review-quote-desktop">· </span><span className="review-add-mobile-copy" aria-hidden="true">— </span>{price(look.products[chosen.productIndex].price)}</span></button>
-              {notice && <p role="status" className="review-disclosure">{notice}</p>}
+              {chosenProduct && <div className="review-shop-piece">
+                {oneSize ? <p className="review-disclosure">{chosenProduct.name} · {oneSize}</p> :
+                  <fieldset className="review-size-options">
+                    <legend>Your size · {chosenProduct.name}</legend>
+                    <div>
+                      {productSizes.map(size => <button key={size} type="button" aria-pressed={chosenSize === size}
+                        onClick={() => {
+                          setPicked({note: chosen.id, size});
+                          setNotice('');
+                        }}>{size}</button>)}
+                    </div>
+                  </fieldset>}
+                <button type="button" className="review-add font-wide uppercase" disabled={!chosenSize} onClick={() => {
+                  if (!chosenSize) return;
+                  if (!onAdd(chosen.productIndex, chosenSize)) setNotice('Bag limit reached for this size.');
+                }}><span>{chosenSize ? `Add ${chosenSize} to bag` : 'Choose your size first'}</span><span>{price(chosenProduct.price)}</span></button>
+                {notice && <p role="status" className="review-disclosure">{notice}</p>}
+              </div>}
             </aside>
           )}
         </>

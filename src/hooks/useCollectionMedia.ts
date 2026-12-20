@@ -14,6 +14,7 @@ export function useCollectionMedia(enabled:boolean,active:number) {
   const target=useRef(activeIndex());
   const requestId=useRef(0);
   const backgroundFailures=useRef(new Set<number>());
+  const invalidate=useCallback(()=>{requestId.current++;},[]);
 
   const request=useCallback((index:number, retry=false)=>{
     const token=++requestId.current;
@@ -42,8 +43,8 @@ export function useCollectionMedia(enabled:boolean,active:number) {
   useEffect(()=>{
     if(!enabled) return;
     request(target.current);
-    return ()=>{requestId.current++;};
-  },[enabled,request]);
+    return invalidate;
+  },[enabled,request,invalidate]);
 
   useEffect(()=>{
     if(!enabled||!started)return;
@@ -66,11 +67,11 @@ export function useCollectionMedia(enabled:boolean,active:number) {
 
   const abandon=useCallback(()=>{
     target.current=activeIndex();
-    requestId.current++;
+    invalidate();
     setRequested(target.current);
     setProblem('');
     setProgress(cache.has(target.current)?4:0);
-  },[cache]);
+  },[cache,invalidate]);
   const retry=()=>request(target.current,true);
   return {figures:cache.figures,packshots,started,requested,progress,problem,retry,abandon,ready:cache.has(requested),isReady:cache.has};
 }

@@ -240,7 +240,8 @@ function ShowroomInterior({products, featured, onOpen, onQuickAdd}: {products: r
   for (const p of ordered) if (rack.length < 4 && !rack.includes(p)) rack.push(p);
   const shelves = ordered.filter(p => !rack.includes(p)).slice(0, 10);
   const rows = [shelves.slice(0,3), shelves.slice(3,5), shelves.slice(5,8), shelves.slice(8,10)];
-  return (
+  const displayedPieces = [...rack, ...shelves];
+  return (<>
     <section className="showroom-room" aria-label="Shoppable digital showroom">
       <div className="showroom-light" aria-hidden="true" /><div className="showroom-floor" aria-hidden="true" />
 
@@ -257,7 +258,20 @@ function ShowroomInterior({products, featured, onOpen, onQuickAdd}: {products: r
         </div>
       </div>
     </section>
-  );
+    <details className="showroom-mobile-edit">
+      <summary>Explore showroom pieces ({displayedPieces.length})</summary>
+      <ul>{displayedPieces.map(piece => <li key={piece.id}>
+        <button type="button" className="showroom-mobile-view" aria-haspopup="dialog"
+          aria-label={`Quick view ${piece.name}, ${formatPrice(piece.price)}`} onClick={() => onOpen(piece)}>
+          <span>{piece.name}</span><span>{formatPrice(piece.price)}</span>
+        </button>
+        <button type="button" className="showroom-mobile-add"
+          aria-haspopup={piece.sizes.length !== 1 ? 'dialog' : undefined}
+          aria-label={`${piece.sizes.length === 1 ? 'Quick add' : 'Select size for'} ${piece.name}`}
+          onClick={() => onQuickAdd(piece)}>+</button>
+      </li>)}</ul>
+    </details>
+  </>);
 }
 
 function RoomPiece({product, position, garment, onOpen, onQuickAdd}: {product: ShowroomProduct; position:number; garment?:boolean; onOpen:()=>void; onQuickAdd:()=>void}) {

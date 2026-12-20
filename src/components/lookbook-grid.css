@@ -49,7 +49,7 @@
 .overview-close:hover { background: var(--color-card); }
 .overview-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: minmax(265px, 1fr);
   gap: 1px;
   background: var(--overview-line);
@@ -82,18 +82,35 @@
 .overview-card:focus-visible, .overview-close:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -4px; }
 .overview-number, .overview-pieces { color: #74675a; }
 .overview-figure { position: relative; min-height: 190px; margin: .1rem 0; }
-.overview-figure img, .overview-figure svg {
+.overview-figure img {
   position: absolute;
   width: 100%;
   height: 100%;
   inset: 0;
   object-fit: contain;
+  opacity: 0;
   pointer-events: none;
   transition: opacity .2s var(--ease-silk);
 }
-.overview-figure img { opacity: 0; }
+
 .overview-figure img[data-loaded="true"] { opacity: 1; }
-.overview-figure svg.is-covered { opacity: 0; }
+.overview-image-fallback {
+  position: absolute;
+  inset: .15rem 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: .45rem;
+  padding: .3rem;
+  background: var(--color-paper, #fbf9f6);
+  border: 1px solid var(--overview-line);
+  color: #74675a;
+  font-size: .68rem;
+  text-align: center;
+  line-height: 1.2;
+}
+.overview-image-fallback svg { flex: 0 0 auto; }
 .overview-card-caption {
   position: relative;
   z-index: 1;
@@ -135,7 +152,15 @@
   text-align: center;
   line-height: 1.6;
 }
-@media (min-width: 40rem) { .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width < 640px) {
+  .overview-head { min-height: 3.5rem; gap: .4rem; padding-inline: .6rem; }
+  .overview-head h2 { min-width: 0; font-size: clamp(.95rem, 4.4vw, 1.4rem); }
+  .overview-grid { grid-auto-rows: minmax(0, 1fr); }
+  .overview-card { padding: .55rem; gap: .3rem; }
+  .overview-figure { min-height: clamp(112px, 30vw, 185px); }
+  .overview-card-caption { gap: .18rem .35rem; }
+  .overview-card-caption > :first-child { font-size: clamp(1rem, 4vw, 1.35rem); overflow-wrap: anywhere; }
+}
 @media (min-width: 64rem) { .overview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 47.99rem) { .overview-head { grid-template-columns: 1fr auto; } .overview-season { display: none; } }
 @starting-style {
@@ -143,5 +168,5 @@
   .lookbook-overview[open] .overview-grid { transform: translateY(6px) scale(.996); filter: blur(3px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lookbook-overview, .overview-grid, .overview-card, .overview-close, .overview-enter, .overview-figure img, .overview-figure svg { transition: none; }
+  .lookbook-overview, .overview-grid, .overview-card, .overview-close, .overview-enter, .overview-figure img { transition: none; }
 }

@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent} from 'react';
+import {useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent} from 'react';
 import {createPortal} from 'react-dom';
 import './editorial-dropdown.css';
 
@@ -24,7 +24,7 @@ export default function EditorialDropdown({label,value,choices,onChange,caption,
   const selected = Math.max(0,choices.findIndex(choice => choice.value === value));
   const selectedLabel = choices[selected]?.label ?? label;
 
-  function place() {
+  const place = useCallback(() => {
     if (!trigger.current) return;
     const rect = trigger.current.getBoundingClientRect();
     const width = Math.min(Math.max(rect.width, 156),window.innerWidth-16);
@@ -34,7 +34,7 @@ export default function EditorialDropdown({label,value,choices,onChange,caption,
     const flipped = below < Math.min(240,choices.length*40) && above > below;
     const maxHeight = Math.max(44,Math.min(272,flipped ? above : below));
     setPosition({left,width,maxHeight, ...(flipped ? {bottom:window.innerHeight-rect.top+5,top:'auto'} : {top:rect.bottom+5,bottom:'auto'})});
-  }
+  },[choices.length]);
 
   function show(at = selected) {
     if (!choices.length) return;
@@ -65,7 +65,7 @@ export default function EditorialDropdown({label,value,choices,onChange,caption,
     window.addEventListener('resize', place);
     window.addEventListener('scroll',scroll,true);
     return () => {document.removeEventListener('pointerdown',outside,true);window.removeEventListener('resize',place);window.removeEventListener('scroll',scroll,true);};
-  },[open,choices.length]);
+  },[open,place]);
 
   useEffect(() => {
     if (!open) return;

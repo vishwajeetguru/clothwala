@@ -24,3 +24,8 @@
 .journal-entries button{margin-top:1rem}
 
 /* Search is a browsable editorial index, not the compact Profile utility. */
+
+/* Quiet borders remain for decoration; form fields must read as controls. */
+.utility-dialog--profile .utility-panel :is(input,header button,.utility-actions button[type=button]) { border-color: #827363; }
+.utility-dialog--profile .utility-panel :is(.utility-eyebrow,form [role=status]) { color: #6b6258; font-size: .75rem; }
+.journal-entries summary { min-height: 44px; padding-block: .6rem; }

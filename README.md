@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-`npm run lint` checks TypeScript. `npm run build` creates the static site in `dist/`. GitHub Actions builds with `/clothwala/` as the base path and deploys to GitHub Pages on pushes to `main`.
+`npm run typecheck` checks TypeScript. `npm run lint` checks React Hooks usage. `npm run build` creates the static site in `dist/`. See the [storefront smoke checklist](docs/storefront-smoke.md) for browser verification. GitHub Actions builds with `/clothwala/` as the base path and deploys to GitHub Pages on pushes to `main`.
 
 The Studio Odaline showroom uses a [reference boutique photo by Arina Krasnikova](https://www.pexels.com/photo/clothes-hanging-on-a-boutique-5418897/).
 

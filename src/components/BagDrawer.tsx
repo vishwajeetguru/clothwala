@@ -70,7 +70,7 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
     const left = Math.max(8, Math.min(anchor.left - panel.left, panel.width - width - 8));
     const below = panel.bottom - anchor.bottom - 12;
     const above = anchor.top - panel.top - 12;
-    const height = sizes.length * 40 + 2;
+    const height = sizes.length * 44 + 2;
     const opensUp = below < height && above > below;
     const maxHeight = Math.min(height, Math.max(0, opensUp ? above : below));
     const top = opensUp ? anchor.top - panel.top - maxHeight - 4 : anchor.bottom - panel.top + 4;
@@ -175,7 +175,7 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
         <header className="bag-heading">
           <div>
             <h2 id="shopping-bag-title" className="font-wide uppercase">Shopping bag</h2>
-            <p className="font-sans text-mute" aria-live="polite">{count} {count === 1 ? 'piece' : 'pieces'}</p>
+            <p className="font-sans bag-meta" aria-live="polite">{count} {count === 1 ? 'piece' : 'pieces'}</p>
           </div>
           <button ref={closeRef} type="button" className="bag-close" aria-label="Close shopping bag" onClick={onDismiss}>
             <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true"><path d="m3 3 10 10m0-10L3 13"/></svg>
@@ -194,10 +194,10 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
               <li className="bag-line" data-bag-line={key} key={key}>
                 <div className="bag-photo" data-silk-colour={colour}>{shot ? <img src={shot.src} width={shot.w} height={shot.h} alt="" /> : product.image && <img src={product.image} alt="" />}</div>
                 <div className="bag-line-copy">
-                  <p className="bag-look font-wide text-mute uppercase">{product.label}</p>
+                  <p className="bag-look font-wide bag-meta uppercase">{product.label}</p>
                   <h3 className="font-wide uppercase">{product.name}</h3>
                   {colour && <p className="bag-silk-colour">{silkLabel(colour)} Poplin</p>}
-                  <p className="bag-unit font-sans text-mute">{price(product.price)} each</p>
+                  <p className="bag-unit font-sans bag-meta">{price(product.price)} each</p>
                   <div className="bag-options">
                     <div className="bag-size font-wide uppercase">
                       <span aria-hidden="true">Size</span>
@@ -226,12 +226,12 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
                 <strong className="bag-line-total font-sans">{price(product.price*item.qty)}</strong>
               </li>
             );
-          })}</ul> : <div className="bag-empty"><p className="font-serif italic">Your bag is empty.</p><p className="font-sans text-mute">Add a piece from Collection or Brands to see it here.</p></div>}
+          })}</ul> : <div className="bag-empty"><p className="font-serif italic">Your bag is empty.</p><p className="font-sans bag-meta">Add a piece from Collection or Brands to see it here.</p></div>}
         </div>
         <footer className="bag-footer">
           {sizeNotice && <p role="status">{sizeNotice}</p>}
           <div className="bag-subtotal"><span className="font-wide uppercase">Subtotal</span><output className="font-sans" aria-live="polite">{price(bagSubtotal(items))}</output></div>
-          <p className="font-serif italic text-mute">Shopping preview only. No orders or payments.</p>
+          <p className="font-serif italic bag-meta">Shopping preview only. No orders or payments.</p>
           <button type="button" className="bag-continue font-wide uppercase" onClick={onDismiss}>Continue browsing</button>
         </footer>
         {/* Outside the scrolling body, but inside the dialog's top layer and focus trap. */}

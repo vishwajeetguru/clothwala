@@ -28,7 +28,7 @@ import {brand, looks, pad2} from './content';
 import {useActiveIndex} from './hooks/useActiveIndex';
 import {useCollectionMedia} from './hooks/useCollectionMedia';
 import {useReducedMotion} from './hooks/useReducedMotion';
-import {activeIndex, cancelLookRequest, goToLook, motion, step} from './lib/motion';
+import {activeIndex, cancelLookRequest, goToLook, motion} from './lib/motion';
 
 const BrandShowroomPage = lazy(() => import('./components/BrandShowroomPage'));
 function routeFromHash(): {page: SitePage; id?: string; productId?: string} {
@@ -47,6 +47,7 @@ export default function App() {
   const reduced = useReducedMotion();
   const active = useActiveIndex();
   const media = useCollectionMedia(page==='collection',active);
+  const abandonLook = media.abandon;
   const [rendered,setRendered] = useState(false);
   const [renderProblem,setRenderProblem] = useState('');
   const [rendererEpoch,setRendererEpoch] = useState(0);
@@ -84,7 +85,6 @@ export default function App() {
 
   useLayoutEffect(() => {
     motion.wipeOpen = wipeOpen;
-    motion.wipeColour = wipeColour;
     if (!wipeOpen && restoreWipeFocus.current) {
       restoreWipeFocus.current = false;
       const trigger=wipeTrigger.current;
@@ -267,14 +267,14 @@ export default function App() {
   const clearStageModes = useCallback(() => {
     setShopLook(null);
     cancelLookRequest();
-    media.abandon();
+    abandonLook();
     leaveReviews();
     closeWipe();
     closeFit(false);
     motion.dragging = false;
     motion.target = Math.round(motion.target);
     document.documentElement.classList.remove('is-dragging');
-  }, [leaveReviews, closeWipe, closeFit,media.abandon]);
+  }, [leaveReviews, closeWipe, closeFit,abandonLook]);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -478,12 +478,6 @@ export default function App() {
           </div>
 
           <div className="sr-only" inert={fitAtelierOpen || reviewMode || wipeOpen || undefined}>
-            <button type="button" onClick={() => step(-1)}>
-              Previous look
-            </button>
-            <button type="button" onClick={() => step(1)}>
-              Next look
-            </button>
             <p aria-live="polite">
               Look {active + 1} of {looks.length}, {look.title}
             </p>
@@ -531,7 +525,7 @@ export default function App() {
       <Cursor />
       </>}
       <LookbookGrid open={overviewOpen} active={active} onClose={closeOverview} onSelect={openLook} />
-      <SavedDrawer open={savedOpen} items={saved} onDismiss={closeSaved} onRemove={removeSaved} onAdd={addSaved} onMoveAll={moveSaved} onShopLook={shopSavedLook} />
+      <SavedDrawer open={savedOpen} items={saved} onDismiss={closeSaved} onBackToRunway={()=>{closeSaved();navigate('collection');}} onRemove={removeSaved} onAdd={addSaved} onMoveAll={moveSaved} onShopLook={shopSavedLook} />
       {page === 'collection' && media.started && (shopLook === null || media.isReady(shopLook)) && !opening && <ShopLookDrawer lookIndex={shopLook} packshots={media.packshots} bagCount={bagCount}
         onClose={() => setShopLook(null)} onAdd={add} onBag={openBag} />}
       {utility==='search' && <SearchArchive onClose={()=>setUtility(null)} onAdd={add} onJournal={note=>navigate('journal',note)} onBrand={(id,productId)=>{

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {brand, looks, pad2, type Look} from '../content';
+import {brand, looks, pad2} from '../content';
 import {loadManifest, type Manifest} from '../lib/assets';
 import './lookbook-grid.css';
 
@@ -13,6 +13,8 @@ interface Props {
 export default function LookbookGrid({open, active, onClose, onSelect}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeControl = useRef<HTMLButtonElement>(null);
+  const header = useRef<HTMLElement>(null);
+  const activeCard = useRef<HTMLButtonElement>(null);
   const [images, setImages] = useState<Manifest['looks'] | null>(null);
 
   useEffect(() => {
@@ -29,10 +31,23 @@ export default function LookbookGrid({open, active, onClose, onSelect}: Props) {
       panel.showModal();
       panel.scrollTop = 0;
       closeControl.current?.focus({preventScroll: true});
+      const card = activeCard.current;
+      if (card) {
+        const cardRect = card.getBoundingClientRect();
+        const panelRect = panel.getBoundingClientRect();
+        const top = header.current?.getBoundingClientRect().bottom ?? panelRect.top;
+        if (cardRect.bottom > panelRect.bottom || cardRect.top < top) {
+          const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          panel.scrollTo({
+            top: Math.max(0, cardRect.top - top - 8),
+            behavior: reducedMotion ? 'instant' : 'smooth',
+          });
+        }
+      }
     } else if (!open && panel.open) {
       panel.close();
     }
-  }, [open]);
+  }, [open, active]);
 
   return (
     <dialog
@@ -45,7 +60,7 @@ export default function LookbookGrid({open, active, onClose, onSelect}: Props) {
       onCancel={(event) => {event.preventDefault();onClose();}}
     >
       <div className="overview-sheet">
-        <header className="overview-head">
+        <header ref={header} className="overview-head">
           <h2 className="font-wide text-logo uppercase">Overview <span aria-hidden>•</span> All looks</h2>
           <p className="overview-season font-serif text-title text-mute italic">{brand.season} — Salt Line</p>
           <button ref={closeControl} type="button" className="overview-close font-wide text-util uppercase" onClick={onClose} aria-label="Close overview">
@@ -58,6 +73,7 @@ export default function LookbookGrid({open, active, onClose, onSelect}: Props) {
             return (
               <button
                 key={id}
+                ref={index === active ? activeCard : undefined}
                 className="overview-card"
                 type="button"
                 aria-current={index === active ? 'true' : undefined}
@@ -65,7 +81,7 @@ export default function LookbookGrid({open, active, onClose, onSelect}: Props) {
                 onClick={() => onSelect(index)}
               >
                 <span className="overview-number font-wide text-eyebrow uppercase">Look {id}</span>
-                <GridPhoto look={look} src={images?.[id]?.src} />
+                <GridPhoto key={images?.[id]?.src ?? id} src={images?.[id]?.src} inventoryReady={images !== null} />
                 <span className="overview-enter font-wide text-util uppercase" aria-hidden="true">→ Click to enter runway</span>
                 <span className="overview-card-caption">
                   <span className="font-serif text-title italic">{look.title}</span>
@@ -84,23 +100,23 @@ export default function LookbookGrid({open, active, onClose, onSelect}: Props) {
   );
 }
 
-function GridPhoto({look, src}: {look: Look; src?: string}) {
-  const [ready, setReady] = useState<string>();
-  const t = look.tones;
+function GridPhoto({src, inventoryReady}: {src?: string; inventoryReady: boolean}) {
+  const [status, setStatus] = useState<'pending' | 'loaded' | 'failed'>('pending');
   return (
     <span className="overview-figure" aria-hidden="true">
-      <svg viewBox="0 0 100 240" className={ready === src && src ? 'is-covered' : undefined} fill="none">
-        <ellipse cx="50" cy="232" rx="29" ry="3" fill="currentColor" opacity=".1" />
-        <path d="M36 130h28l-2 92H52l-2-61-3 61H37Z" fill={t.long ? t.skin : t.bottom} />
-        <path d="M36 219h11v9H30v-3Zm17 0h10l6 6v3H53Z" fill={t.shoe} />
-        {t.long && <path d="M33 91h34l7 96H26Z" fill={t.bottom} />}
-        <path d="M40 42h20l12 8 9 70-9 2-9-54 3 55H34l3-55-9 54-9-2 9-70Z" fill={t.top} />
-        <path d="m28 53-4 56m48-56 4 56M42 46l-2 73" stroke="currentColor" strokeOpacity=".12" />
-        <path d="M45 34h10v12H45Z" fill={t.skin} />
-        <ellipse cx="50" cy="22" rx="13" ry="17" fill={t.hair} />
-        <ellipse cx="50" cy="25" rx="10" ry="13" fill={t.skin} />
-      </svg>
-      {src && <img src={src} alt="" draggable={false} decoding="async" data-loaded={ready === src} onLoad={() => setReady(src)} onError={() => setReady(undefined)} />}
+      {status !== 'loaded' && (
+        <span className="overview-image-fallback">
+          <svg viewBox="0 0 28 22" width="28" height="22" fill="none" stroke="currentColor" strokeWidth="1.2">
+            <rect x="1" y="1" width="26" height="20" rx="2" />
+            <circle cx="9" cy="7" r="2" />
+            <path d="m2 17 7-5 4 3 5-6 8 8" />
+          </svg>
+          {((inventoryReady && !src) || status === 'failed') && <span>Image unavailable</span>}
+        </span>
+      )}
+      {src && status !== 'failed' && (
+        <img src={src} alt="" draggable={false} decoding="async" data-loaded={status === 'loaded'} onLoad={() => setStatus('loaded')} onError={() => setStatus('failed')} />
+      )}
     </span>
   );
 }

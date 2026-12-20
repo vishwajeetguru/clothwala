@@ -110,3 +110,14 @@
 }
 
 @media(width >= 48rem) { .archive-meta { min-height: 4.15rem; } }
+
+.search-archive{inset-block-start:var(--archive-top,var(--archive-header,4rem));max-height:var(--archive-visible-height,calc(100dvh - var(--archive-header,4rem)))}
+.archive-close{grid-column:3;grid-row:1}
+.archive-tabs{grid-column:2;grid-row:1}
+.archive-form:focus-within{border-bottom-color:#77513a;box-shadow:0 1px 0 #77513a}
+.archive-thumb .archive-thumb-fallback{font:500 .6875rem/1.4 var(--font-sans,Arial,sans-serif);color:var(--archive-muted);text-align:center;text-transform:uppercase;letter-spacing:.08em;padding:.4rem}
+@media(width < 48rem){
+  .search-archive{height:var(--archive-visible-height,calc(100dvh - var(--archive-header,4rem)))}
+  .archive-close{grid-column:2}
+  .archive-tabs{grid-column:1/-1;grid-row:2}
+}

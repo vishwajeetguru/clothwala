@@ -15,13 +15,14 @@ interface Props {
   open: boolean;
   items: SavedItem[];
   onDismiss: () => void;
+  onBackToRunway: () => void;
   onRemove: (id: string) => void;
   onAdd: (id: string, size: string) => boolean;
   onMoveAll: (selections: ReadonlyMap<string, string>) => {moved: number; failed: number};
   onShopLook: (index: number) => void;
 }
 
-export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, onMoveAll, onShopLook}: Props) {
+export default function SavedDrawer({open, items, onDismiss, onBackToRunway, onRemove, onAdd, onMoveAll, onShopLook}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const [manifest, setManifest] = useState<Manifest>();
@@ -44,7 +45,6 @@ export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, on
       panel.showModal();
       setStatus('');
       setLastAdded(undefined);
-      setSelected({});
       close.current?.focus({preventScroll: true});
     } else if (!open && panel.open) panel.close();
   }, [open]);
@@ -63,16 +63,18 @@ export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, on
     onRemove(item.id);
     setSelected(previous => {
       const remaining = {...previous};
-      delete remaining[item.id];
+      delete remaining[selectionKey(item)];
       return remaining;
     });
     setStatus(`${product.name} was removed from saved items.`);
     next?.focus({preventScroll: true});
   }
 
+  // The timestamp keeps choices through close/reopen, but not through a fresh save.
+  function selectionKey(item: SavedItem) {return `${item.id}:${item.addedAt}`;}
   function selection(item: SavedItem) {
     const options = sizesFor(looks[item.lookIndex].products[item.productIndex].kind);
-    return options.length === 1 ? options[0] : options.find(size => size === selected[item.id]);
+    return options.length === 1 ? options[0] : options.find(size => size === selected[selectionKey(item)]);
   }
 
   function moveAll() {
@@ -113,23 +115,22 @@ export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, on
                 <div>{options.map((option, index) => <button type="button" key={option} aria-pressed={size === option}
                   ref={index === 0 ? node => {if (node) sizeInputs.current.set(item.id,node); else sizeInputs.current.delete(item.id);} : undefined}
                   onClick={() => {
-                    setSelected(previous => ({...previous, [item.id]: option}));
+                    setSelected(previous => ({...previous, [selectionKey(item)]: option}));
                     if (lastAdded === item.id) setLastAdded(undefined);
                     setStatus('');
                   }}>{option}</button>)}</div>
               </fieldset>}
-            <button type="button" className="saved-add font-wide uppercase" aria-label={`Add ${product.name} to bag`} onClick={() => {
-              if (!size) {
-                setStatus(`Choose a size for ${product.name} first.`);
-                sizeInputs.current.get(item.id)?.focus();
-              } else if (onAdd(item.id, size)) {
-                setLastAdded(item.id);
-                setStatus(`${product.name}, ${size}, was added to your bag.`);
-              } else {
-                setLastAdded(undefined);
-                setStatus(`Could not add ${product.name} in ${size}. Check the quantity in your bag or try another size.`);
-              }
-            }}>{lastAdded === item.id ? 'Added ✓' : 'Add to bag'}</button>
+            <button type="button" className="saved-add font-wide uppercase" disabled={!size}
+              aria-label={size ? `Add ${product.name} to bag` : `Choose size before adding ${product.name}`} onClick={() => {
+                if (!size) return;
+                if (onAdd(item.id, size)) {
+                  setLastAdded(item.id);
+                  setStatus(`${product.name}, ${size}, was added to your bag.`);
+                } else {
+                  setLastAdded(undefined);
+                  setStatus(`Could not add ${product.name} in ${size}. Check the quantity in your bag or try another size.`);
+                }
+              }}>{!size ? 'Choose size' : lastAdded === item.id ? 'Added ✓' : 'Add to bag'}</button>
             <button type="button" className="saved-remove font-wide uppercase" data-saved-remove={item.id}
               aria-label={`Remove ${product.name} from saved items`} onClick={() => remove(item, product)}>Remove</button>
           </div>
@@ -181,7 +182,7 @@ export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, on
               <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.15" aria-hidden="true"><path d="M12 20.3 4.6 13.2a4.6 4.6 0 0 1 6.5-6.6l.9.9.9-.9a4.6 4.6 0 0 1 6.5 6.6Z"/></svg>
               <h3 className="font-serif italic">Nothing saved yet.</h3>
               <p className="font-sans">Tap a heart on the runway to keep a piece here.</p>
-              <button type="button" className="saved-shop font-wide uppercase" onClick={onDismiss}>Back to the runway ↗</button>
+              <button type="button" className="saved-shop font-wide uppercase" onClick={onBackToRunway}>Back to the runway ↗</button>
             </div>
           )}
         </div>

@@ -1,7 +1,8 @@
 import {useEffect, useRef} from 'react';
-import {looks, pad2} from '../content';
+import {looks} from '../content';
 import {useActiveIndex} from '../hooks/useActiveIndex';
-import {goToLook, motion, onFrame, wrap} from '../lib/motion';
+import {motion, onFrame, step, wrap} from '../lib/motion';
+import './look-navigation.css';
 
 /** The look's name in a serif italic; letters drift in out of a blur on
  *  every change (keyed remount restarts the CSS stagger). */
@@ -19,39 +20,33 @@ export function LookTitle() {
   );
 }
 
-/** Eight hairline ticks. A fill bar glides between them with the runway,
- *  including across the loop seam, and each tick jumps to its look. */
+/** Visible 44px controls own navigation; the ticks only show progress. */
 export function Ticks() {
-  const active = useActiveIndex();
   const barRef = useRef<HTMLSpanElement>(null);
   const n = looks.length;
 
   useEffect(
     () =>
       onFrame(() => {
-        // wrap(p) runs 0…n; past the last tick the bar slides off right
-        // while a twin comes in from the left, so 08 → 01 reads as a loop.
+        // Maintain the continuous 08 → 01 wrap in the shared motion loop.
         const v = wrap(motion.p, n);
-        barRef.current!.style.setProperty('--v', String(v));
+        barRef.current?.style.setProperty('--v', String(v));
       }),
     [n],
   );
 
   return (
-    <div className="ticks relative" style={{'--n': n} as React.CSSProperties}>
-      <div className="flex">
-        {looks.map((l, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => goToLook(i)}
-            aria-label={`Look ${pad2(i + 1)}, ${l.title}`}
-            aria-current={i === active || undefined}
-            className="tick"
-          />
-        ))}
+    <div className="look-navigation" role="group" aria-label="Look navigation">
+      <button type="button" className="look-navigation-arrow" onClick={()=>step(-1)} aria-label="Previous look">
+        <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M12 5 7 10l5 5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      </button>
+      <div className="ticks relative" aria-hidden="true" style={{'--n': n} as React.CSSProperties}>
+        <div className="flex">{looks.map(look=><span key={look.title} className="tick"/>)}</div>
+        <span ref={barRef} className="tick-bar"/>
       </div>
-      <span ref={barRef} aria-hidden className="tick-bar" />
+      <button type="button" className="look-navigation-arrow" onClick={()=>step(1)} aria-label="Next look">
+        <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="m8 5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      </button>
     </div>
   );
 }

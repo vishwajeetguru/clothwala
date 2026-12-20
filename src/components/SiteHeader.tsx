@@ -31,12 +31,21 @@ export default function SiteHeader({page,onNavigate,bag,bagOpen,onOpenBag,overvi
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !menu.current?.contains(event.target)) setMenuOpen(false);
     };
-    const desktop = matchMedia('(min-width: 48rem)');
+    const desktop = matchMedia('(min-width: 60rem)');
+    const phone = matchMedia('(width < 48rem)');
+    const dismissOnScroll = (event: Event) => {
+      if (!phone.matches || (event.target instanceof Node && menu.current?.contains(event.target))) return;
+      if (menu.current?.contains(document.activeElement)) menuTrigger.current?.focus({preventScroll:true});
+      setMenuOpen(false);
+    };
+    const scrollEvents = ['scroll','wheel','touchmove'] as const;
+    scrollEvents.forEach(type=>document.addEventListener(type,dismissOnScroll,{capture:true,passive:true}));
     const closeAtDesktop = () => {if (desktop.matches) setMenuOpen(false);};
     document.addEventListener('pointerdown',outside);
     desktop.addEventListener('change',closeAtDesktop);
     return () => {
       document.removeEventListener('pointerdown',outside);
+      scrollEvents.forEach(type=>document.removeEventListener(type,dismissOnScroll,true));
       desktop.removeEventListener('change',closeAtDesktop);
     };
   },[menuOpen]);

@@ -55,12 +55,7 @@
   .site-header-utilities { gap: .58rem; }
   .site-header-utilities button { gap: .22rem; }
 }
-@media (width < 48rem) {
-  .site-header-inner {
-    --header-padding: 1rem;
-    padding-inline: 0; grid-template-rows: 3.5rem 2.75rem;
-    grid-template-areas: 'menu logo utilities' 'nav nav nav';
-  }
+@media (width < 60rem) {
   .site-header-menu { grid-area: menu; justify-self: start; display: block; margin-inline-start: var(--header-padding); }
   .site-header-menu > button {
     display: flex; align-items: center; gap: .35rem; min-height: 44px;
@@ -76,6 +71,13 @@
   .site-header-menu-panel button { min-height: 44px; padding-inline: .3rem; text-align: start; font-size: .75rem; }
   .site-header-menu-panel button + button { border-top: 1px solid var(--color-rule); }
   .site-header-menu-panel button:not([aria-disabled]):hover { background: var(--color-card); }
+}
+@media (width < 48rem) {
+  .site-header-inner {
+    --header-padding: 1rem;
+    padding-inline: 0; grid-template-rows: 3.5rem 2.75rem;
+    grid-template-areas: 'menu logo utilities' 'nav nav nav';
+  }
   .site-header-nav {
     justify-self: stretch; min-width: 0; height: 100%; padding-inline: var(--header-padding);
     border-top: 1px solid var(--color-rule); overflow-x: auto; scrollbar-width: none;
@@ -136,3 +138,14 @@
 @media (width < 48rem) { :root { --site-gutter: 1rem; } }
 @media (width <= 340px) { :root { --site-gutter: .7rem; } }
 :root .site-header-inner { --header-padding: var(--site-gutter); }
+
+.site-header-utilities button,.site-header-menu>button,.site-header-menu-panel button{min-inline-size:44px;min-block-size:44px}
+@media (48rem <= width < 60rem) {
+  .site-header-inner{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:'menu logo utilities';padding-inline:0}
+  .site-header-menu > button span { display:none; }
+  .site-header-nav { grid-area:menu; margin-inline-start:calc(var(--header-padding) + 44px + .6rem); }
+  .site-header-nav ul { gap:.65rem; }
+  .site-header-nav a { font-size:.6875rem; letter-spacing:.09em; }
+  .site-header-utilities .site-header-desktop-utility { display:none; }
+  .site-header-utilities { margin-inline-end:var(--header-padding); }
+}

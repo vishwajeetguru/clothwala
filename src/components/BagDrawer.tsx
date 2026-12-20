@@ -8,7 +8,7 @@ interface Props {
   open: boolean;
   items: BagItem[];
   onDismiss: () => void;
-  onSize: (id: string, size: string) => void;
+  onSize: (id: string, size: string) => boolean;
   onQuantity: (id: string, delta: -1 | 1) => void;
   onRemove: (id: string) => void;
 }
@@ -22,6 +22,7 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
   const [activeSizeIndex, setActiveSizeIndex] = useState(0);
   const [menuBounds, setMenuBounds] = useState({left: 0, width: 0, top: 0, maxHeight: 0});
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [sizeNotice,setSizeNotice] = useState('');
   const [shots, setShots] = useState<Manifest['products']>({});
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
       closeRef.current?.focus({preventScroll: true});
     } else if (!open) {
       setOpenSizeKey(null);
+      setSizeNotice('');
       if (dialog.open) dialog.close();
     }
   }, [open]);
@@ -74,6 +76,7 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
     const top = opensUp ? anchor.top - panel.top - maxHeight - 4 : anchor.bottom - panel.top + 4;
     setMenuBounds({left, width, top, maxHeight});
     setActiveSizeIndex(Math.max(0, sizes.indexOf(item.size)));
+    setSizeNotice('');
     setOpenSizeKey(key);
   }
 
@@ -125,7 +128,7 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
     if (!openItem || !openSizeKey) return;
     if (size === openItem.size) {closeSize(true); return;}
     pendingSizeFocus.current = {previous: openSizeKey, next: bagLineKey({...openItem, size})};
-    onSize(openSizeKey, size);
+    if (!onSize(openSizeKey, size)) setSizeNotice('This size change would exceed the bag limit. Your items were kept.');
     closeSize();
   }
 
@@ -226,6 +229,7 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
           })}</ul> : <div className="bag-empty"><p className="font-serif italic">Your bag is empty.</p><p className="font-sans text-mute">Add a piece from Collection or Brands to see it here.</p></div>}
         </div>
         <footer className="bag-footer">
+          {sizeNotice && <p role="status">{sizeNotice}</p>}
           <div className="bag-subtotal"><span className="font-wide uppercase">Subtotal</span><output className="font-sans" aria-live="polite">{price(bagSubtotal(items))}</output></div>
           <p className="font-serif italic text-mute">Shopping preview only. No orders or payments.</p>
           <button type="button" className="bag-continue font-wide uppercase" onClick={onDismiss}>Continue browsing</button>

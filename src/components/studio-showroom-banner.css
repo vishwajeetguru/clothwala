@@ -4,6 +4,7 @@
   container-type: inline-size;
   isolation: isolate;
   margin: 0;
+  width: 100%;
   aspect-ratio: 3.575;
   max-height: clamp(10.5rem, 34svh, 22rem);
   background: #c4b3a1;

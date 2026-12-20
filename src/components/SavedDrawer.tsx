@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {looks, pad2, price, type Product} from '../content';
 import {loadManifest, type Manifest} from '../lib/assets';
+import {sizesFor} from '../lib/bag';
 import './saved-drawer.css';
 
 export interface SavedItem {
@@ -15,8 +16,8 @@ interface Props {
   items: SavedItem[];
   onDismiss: () => void;
   onRemove: (id: string) => void;
-  onAdd: (id: string) => boolean;
-  onMoveAll: () => void;
+  onAdd: (id: string, size: string) => boolean;
+  onMoveAll: (selections: ReadonlyMap<string, string>) => {moved: number; failed: number};
   onShopLook: (index: number) => void;
 }
 
@@ -26,6 +27,8 @@ export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, on
   const [manifest, setManifest] = useState<Manifest>();
   const [status, setStatus] = useState('');
   const [lastAdded, setLastAdded] = useState<string>();
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const sizeInputs = useRef(new Map<string, HTMLButtonElement>());
   const valid = items.filter(item => !!looks[item.lookIndex]?.products[item.productIndex]);
   const groups = new Map<number, SavedItem[]>();
   for (const item of [...valid].sort((a, b) => b.addedAt - a.addedAt)) {
@@ -41,6 +44,7 @@ export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, on
       panel.showModal();
       setStatus('');
       setLastAdded(undefined);
+      setSelected({});
       close.current?.focus({preventScroll: true});
     } else if (!open && panel.open) panel.close();
   }, [open]);
@@ -57,13 +61,44 @@ export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, on
     const i = buttons.findIndex(button => button.dataset.savedRemove === item.id);
     const next = buttons[i + 1] ?? buttons[i - 1] ?? close.current;
     onRemove(item.id);
+    setSelected(previous => {
+      const remaining = {...previous};
+      delete remaining[item.id];
+      return remaining;
+    });
     setStatus(`${product.name} was removed from saved items.`);
     next?.focus({preventScroll: true});
+  }
+
+  function selection(item: SavedItem) {
+    const options = sizesFor(looks[item.lookIndex].products[item.productIndex].kind);
+    return options.length === 1 ? options[0] : options.find(size => size === selected[item.id]);
+  }
+
+  function moveAll() {
+    const selections = new Map<string, string>();
+    for (const group of groups.values()) {
+      for (const item of group) {
+        const size = selection(item);
+        if (!size) {
+          setStatus('Choose a size for every sized piece before moving all to your bag.');
+          sizeInputs.current.get(item.id)?.focus();
+          return;
+        }
+        selections.set(item.id, size);
+      }
+    }
+    const {moved, failed} = onMoveAll(selections);
+    if (failed) {
+      setStatus(`${moved ? `${moved} ${moved === 1 ? 'piece was' : 'pieces were'} moved to your bag. ` : ''}${failed} ${failed === 1 ? 'piece stayed' : 'pieces stayed'} saved. Check bag quantities or try another size.`);
+    }
   }
 
   function itemLine(item: SavedItem) {
     const product = looks[item.lookIndex].products[item.productIndex];
     const shot = manifest?.products[pad2(item.lookIndex + 1)]?.[item.productIndex];
+    const options = sizesFor(product.kind);
+    const size = selection(item);
     return (
       <li key={item.id} className="saved-line" data-saved-line={item.id}>
         <SavedPhoto src={shot?.src} tone={product.color} />
@@ -72,9 +107,28 @@ export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, on
           <h3 className="font-wide uppercase">{product.name}</h3>
           <p className="saved-price font-sans">{price(product.price)}</p>
           <div className="saved-line-actions">
+            {options.length === 1 ? <span className="saved-one-size font-sans">{options[0]}</span> :
+              <fieldset className="saved-size-picker">
+                <legend>Choose size<span className="sr-only"> for {product.name}</span></legend>
+                <div>{options.map((option, index) => <button type="button" key={option} aria-pressed={size === option}
+                  ref={index === 0 ? node => {if (node) sizeInputs.current.set(item.id,node); else sizeInputs.current.delete(item.id);} : undefined}
+                  onClick={() => {
+                    setSelected(previous => ({...previous, [item.id]: option}));
+                    if (lastAdded === item.id) setLastAdded(undefined);
+                    setStatus('');
+                  }}>{option}</button>)}</div>
+              </fieldset>}
             <button type="button" className="saved-add font-wide uppercase" aria-label={`Add ${product.name} to bag`} onClick={() => {
-              if (onAdd(item.id)) {setLastAdded(item.id);setStatus(`${product.name} added to your bag.`);}
-              else {setStatus(`Could not add ${product.name}. Check the quantity in your bag.`);}
+              if (!size) {
+                setStatus(`Choose a size for ${product.name} first.`);
+                sizeInputs.current.get(item.id)?.focus();
+              } else if (onAdd(item.id, size)) {
+                setLastAdded(item.id);
+                setStatus(`${product.name}, ${size}, was added to your bag.`);
+              } else {
+                setLastAdded(undefined);
+                setStatus(`Could not add ${product.name} in ${size}. Check the quantity in your bag or try another size.`);
+              }
             }}>{lastAdded === item.id ? 'Added ✓' : 'Add to bag'}</button>
             <button type="button" className="saved-remove font-wide uppercase" data-saved-remove={item.id}
               aria-label={`Remove ${product.name} from saved items`} onClick={() => remove(item, product)}>Remove</button>
@@ -133,7 +187,7 @@ export default function SavedDrawer({open, items, onDismiss, onRemove, onAdd, on
         </div>
         <footer className="saved-footer">
           <p role="status" className="saved-status font-sans">{status}</p>
-          {valid.length > 0 && <button type="button" className="saved-move font-wide uppercase" onClick={() => {setStatus('');onMoveAll();}}>Move all to bag <span aria-hidden="true">→</span></button>}
+          {valid.length > 0 && <button type="button" className="saved-move font-wide uppercase" onClick={moveAll}>Move all to bag <span aria-hidden="true">→</span></button>}
           <p className="font-serif italic">Runway preview only. No orders or payments.</p>
         </footer>
       </div>

@@ -120,3 +120,19 @@
   .site-header:has(+ .stage-bg) .site-header-nav ul { gap: .85rem; }
   .site-header:has(+ .stage-bg) .site-header-nav a { min-height: 44px; }
 }
+
+/* Keep inactive navigation clearly readable on the warm paper. */
+.site-header-nav a { color: #51463b; }
+.site-header-nav a:is(:hover,[aria-current="page"]) { color: var(--color-ink); }
+@media (width < 48rem) {
+  .site-header-nav a { min-height: 44px; }
+  .site-header-search { min-width: 44px; }
+  .site-header-menu > button { min-width: 44px; }
+}
+
+/* Masthead and showroom share the same alignment token. */
+:root { --site-gutter: 1.5rem; }
+@media (width >= 64rem) { :root { --site-gutter: 2.5rem; } }
+@media (width < 48rem) { :root { --site-gutter: 1rem; } }
+@media (width <= 340px) { :root { --site-gutter: .7rem; } }
+:root .site-header-inner { --header-padding: var(--site-gutter); }

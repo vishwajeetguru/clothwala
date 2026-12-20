@@ -1,11 +1,12 @@
 import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {BRANDS, type ShowroomProduct} from './lib/brands';
 import {collectionImageCount, prepareCollection, type CollectionAssets} from './lib/assets';
+import {StorefrontJournal, StorefrontProfile, StorefrontSearch, type Utility} from './components/StorefrontUtilities';
 import StorefrontLoader from './components/StorefrontLoader';
 import ShopLookDrawer from './components/ShopLookDrawer';
 import {BAG_STORAGE, SAVED_STORAGE, persistShopState, restoreBag, restoreSaved} from './lib/shop-storage';
 import BagDrawer from './components/BagDrawer';
-import {addPiece, bagLineKey, changeQuantity, changeSize, defaultSizeFor, sizesFor, type BagItem} from './lib/bag';
+import {addPiece, bagLineKey, changeQuantity, changeSize, sizesFor, type BagItem} from './lib/bag';
 import Cursor from './components/Cursor';
 import SiteHeader, {type SitePage} from './components/SiteHeader';
 import FitAtelierOverlay from './components/FitAtelierOverlay';
@@ -29,15 +30,17 @@ import {useReducedMotion} from './hooks/useReducedMotion';
 import {activeIndex, goToLook, motion, step} from './lib/motion';
 
 const BrandShowroomPage = lazy(() => import('./components/BrandShowroomPage'));
-function routeFromHash(): {page: SitePage; id?: string} {
-  const [page, id] = window.location.hash.slice(1).split('/');
-  return {page: page === 'brands' || page === 'journal' ? page : 'collection', id};
+function routeFromHash(): {page: SitePage; id?: string; productId?: string} {
+  const [page, id, productId] = window.location.hash.slice(1).split('/');
+  return {page: page === 'brands' || page === 'journal' ? page : 'collection', id, productId};
 }
 
 const d = (s: number) => ({'--d': `${s}s`}) as React.CSSProperties;
 
 export default function App() {
   const [route, setRoute] = useState(routeFromHash);
+  const [utility,setUtility] = useState<Utility | null>(null);
+  const [searchSelection,setSearchSelection] = useState(0);
   const activeBrand = BRANDS.find(brand => brand.id === route.id) ?? BRANDS[0];
   const page = route.page;
   const [collection, setCollection] = useState<CollectionAssets | null>(null);
@@ -297,13 +300,13 @@ export default function App() {
     return () => window.removeEventListener('hashchange', syncRoute);
   }, [clearStageModes]);
 
-  const navigate = (next: SitePage, id?: string) => {
-    if (next === page && (next !== 'brands' || (id ?? activeBrand.id) === activeBrand.id)) return;
+  const navigate = (next: SitePage, id?: string, productId?: string) => {
+    if (next === page && (next !== 'brands' || ((id ?? activeBrand.id) === activeBrand.id && !productId && !route.productId))) return;
     if (next !== 'collection') {
       clearStageModes();
       document.documentElement.classList.add('is-in');
     }
-    const hash = next === 'brands' && id ? `#brands/${id}` : `#${next}`;
+    const hash = next === 'brands' && id ? `#brands/${id}${productId ? `/${productId}` : ''}` : `#${next}`;
     window.history.pushState(null, '', hash);
     setRoute(routeFromHash());
   };
@@ -338,7 +341,11 @@ export default function App() {
   const bagCount = bag.reduce((count, item) => count + item.qty, 0);
   const openBag = useCallback(() => {closeFit(false);setBagOpen(true);}, [closeFit]);
   const closeBag = useCallback(() => setBagOpen(false), []);
-  const chooseSize = (id: string, size: string) => {setBag(items => changeSize(items,id,size));};
+  const chooseSize = (id: string, size: string) => {
+    if (changeSize(bag,id,size) === bag) return false;
+    setBag(items => changeSize(items,id,size));
+    return true;
+  };
   const adjustQuantity = (id: string, delta: -1 | 1) => {setBag(items => changeQuantity(items,id,delta));};
   const removePiece = (id: string) => {setBag(items => items.filter(item => bagLineKey(item) !== id));};
 
@@ -379,28 +386,33 @@ export default function App() {
     else setFitNotice('This size has reached the bag quantity limit.');
   };
 
-  const addSaved = (id: string) => {
+  const addSaved = (id: string, size: string) => {
     const item = saved.find(piece => piece.id === id);
     const product = item && looks[item.lookIndex]?.products[item.productIndex];
-    return !!product && add(id, defaultSizeFor(product.kind));
+    return !!product && sizesFor(product.kind).includes(size) && add(id, size);
   };
-  const moveSaved = () => {
+  const moveSaved = (selections: ReadonlyMap<string,string>) => {
     let nextBag = bag;
     const moved = new Set<string>();
     for (const item of saved) {
       const product = looks[item.lookIndex]?.products[item.productIndex];
-      if (!product) continue;
-      const size = defaultSizeFor(product.kind);
+      const size = selections.get(item.id);
+      if (!product || !size || !sizesFor(product.kind).includes(size)) continue;
       const updated = addPiece(nextBag, item.id, size);
       if (updated === nextBag) continue;
       nextBag = updated;
       moved.add(item.id);
     }
-    if (!moved.size) return;
-    setBag(nextBag);
-    setSaved(items => items.filter(item => !moved.has(item.id)));
-    setSavedOpen(false);
-    setBagOpen(true);
+    const failed = saved.length - moved.size;
+    if (moved.size) {
+      setBag(nextBag);
+      setSaved(items => items.filter(item => !moved.has(item.id)));
+      if (!failed) {
+        setSavedOpen(false);
+        setBagOpen(true);
+      }
+    }
+    return {moved:moved.size, failed};
   };
 
   const look = looks[active];
@@ -408,24 +420,16 @@ export default function App() {
   return (<>
     <div className={page === 'collection' ? 'flex h-svh flex-col overflow-hidden' : 'flex min-h-svh flex-col'}
       inert={booting || undefined} aria-busy={booting || undefined} data-storefront-busy={booting || undefined}>
-      <SiteHeader page={page} onNavigate={navigate} fitAtelierOpen={fitAtelierOpen} bag={bagCount} bagOpen={bagOpen} onOpenBag={openBag} overviewOpen={overviewOpen} onOverview={openOverview} savedCount={saved.length} savedOpen={savedOpen} onSaved={openSaved} />
+      <SiteHeader page={page} onNavigate={navigate} fitAtelierOpen={fitAtelierOpen} bag={bagCount} bagOpen={bagOpen} onOpenBag={openBag} overviewOpen={overviewOpen} onOverview={openOverview} savedCount={saved.length} savedOpen={savedOpen} onSaved={openSaved} onSearch={()=>{closeFit(false);setUtility('search');}} onProfile={()=>{closeFit(false);setUtility('profile');}} />
 
       {page === 'brands' ? (
         <main aria-label="Digital showroom" className="flex-1 bg-paper">
           <Suspense fallback={null}>
-            <BrandShowroomPage key={showroomKey} brand={activeBrand} brands={BRANDS} onBrandChange={id => navigate('brands',id)} onAdd={addShowroom} onReady={onShowroomReady} onError={onShowroomError} />
+            <BrandShowroomPage key={`${showroomKey}:${searchSelection}`} initialProductId={route.productId} brand={activeBrand} brands={BRANDS} onBrandChange={id => navigate('brands',id)} onAdd={addShowroom} onReady={onShowroomReady} onError={onShowroomError} />
           </Suspense>
         </main>
       ) : page === 'journal' ? (
-        <main aria-labelledby="journal-title" className="site-journal flex-1">
-          <h1 id="journal-title">Journal</h1>
-          <p>Collection notes will appear here when they’re ready.</p>
-          <a href="#collection" onClick={event => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            navigate('collection');
-          }}>Back to collection</a>
-        </main>
+        <StorefrontJournal onLook={openLook} />
       ) : collection && !collectionProblem ? <>
       {/* Rail on the left, runway on the right (stacked, rail last, on small screens). */}
       <main data-real-life={reviewMode || undefined} data-silk-wipe={wipeOpen || undefined} className="stage-bg relative flex min-h-0 flex-1 flex-col-reverse md:flex-row">
@@ -535,6 +539,15 @@ export default function App() {
       <SavedDrawer open={savedOpen} items={saved} onDismiss={closeSaved} onRemove={removeSaved} onAdd={addSaved} onMoveAll={moveSaved} onShopLook={shopSavedLook} />
       {page === 'collection' && collection && !booting && <ShopLookDrawer lookIndex={shopLook} packshots={collection.packshots} bagCount={bagCount}
         onClose={() => setShopLook(null)} onAdd={add} onBag={openBag} />}
+      {utility==='search' && <StorefrontSearch onClose={()=>setUtility(null)} onBrand={(id,productId)=>{
+        setUtility(null);
+        if (productId) {
+          setBrandReady('');
+          setSearchSelection(selection=>selection+1);
+        }
+        navigate('brands',id,productId);
+      }} onLook={index=>{setUtility(null);openLook(index);}} />}
+      {utility==='profile' && <StorefrontProfile onClose={()=>setUtility(null)} />}
       <BagDrawer open={bagOpen} items={bag} onDismiss={closeBag} onSize={chooseSize} onQuantity={adjustQuantity} onRemove={removePiece} />
     </div>
     <StorefrontLoader open={booting} section={page === 'brands' ? 'brands' : 'collection'}

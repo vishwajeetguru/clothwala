@@ -267,3 +267,18 @@
 @media (width < 48rem) and (prefers-reduced-motion: reduce) {
   .review-panel, .review-bands .review-card { transition: none; animation: none; }
 }
+
+/* Keep the names readable without widening the edge lanes into the model. */
+@media (width < 48rem) {
+  .review-bands .review-card-meta {
+    font-size: .6875rem; line-height: 1.15; text-transform: none;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .review-mini-height, .review-bands .review-card-rating { display: none; }
+  .review-bands .review-card-title { font-size: .6875rem; line-height: 1.1; }
+  .review-bands .review-tap { font-size: .5625rem; }
+  .review-summary { min-height: 44px; }
+}
+@media (width < 48rem) and (height <= 495px) {
+  .review-bands .review-card-title { display: none; }
+}

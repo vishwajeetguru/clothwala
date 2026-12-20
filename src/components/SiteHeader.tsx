@@ -17,9 +17,11 @@ interface Props {
   savedOpen: boolean;
   onSaved: () => void;
   fitAtelierOpen: boolean;
+  onSearch: () => void;
+  onProfile: () => void;
 }
 
-export default function SiteHeader({page,onNavigate,bag,bagOpen,onOpenBag,overviewOpen,onOverview,savedCount,savedOpen,onSaved,fitAtelierOpen}:Props) {
+export default function SiteHeader({page,onNavigate,bag,bagOpen,onOpenBag,overviewOpen,onOverview,savedCount,savedOpen,onSaved,fitAtelierOpen,onSearch,onProfile}:Props) {
   const [menuOpen,setMenuOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -66,7 +68,7 @@ export default function SiteHeader({page,onNavigate,bag,bagOpen,onOpenBag,overvi
             <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.15" aria-hidden="true"><path d="M1.5 4.5h15m-15 4.5h15m-15 4.5h15"/></svg><span>Menu</span>
           </button>
           <div id="site-mobile-menu" className="site-header-menu-panel" hidden={!menuOpen}>
-            <button type="button" aria-disabled="true">Sign in</button>
+            <button type="button" onClick={() => choose(onProfile)} aria-haspopup="dialog">Profile</button>
             <button type="button" onClick={() => choose(onOverview)} aria-haspopup="dialog" aria-controls="lookbook-overview">Overview grid</button>
             <button type="button" onClick={() => choose(onSaved)} aria-haspopup="dialog" aria-controls="saved-items">Saved ({savedCount})</button>
           </div>
@@ -85,8 +87,8 @@ export default function SiteHeader({page,onNavigate,bag,bagOpen,onOpenBag,overvi
         <a href="#collection" onClick={event => routeLink(event,'collection')} className="site-header-logo" aria-label="Odaline, collection">{brand.name}</a>
 
         <div className="site-header-utilities">
-          <button type="button" className="site-header-desktop-utility" aria-disabled="true">Sign in</button>
-          <button type="button" aria-label="Search" aria-disabled="true" className="site-header-search">
+          <button type="button" className="site-header-desktop-utility" onClick={onProfile} aria-haspopup="dialog">Profile</button>
+          <button type="button" aria-label="Search" onClick={onSearch} aria-haspopup="dialog" className="site-header-search">
             <svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
               <circle cx="7.7" cy="7.7" r="5.3"/><path d="m11.7 11.7 4.1 4.1"/>
             </svg>

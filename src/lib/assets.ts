@@ -68,6 +68,10 @@ export const collectionImageCount = looks.length + looks.reduce((count,look) => 
 /** Load the full set before mounting the stage. Bound simultaneous work on phones. */
 export async function prepareCollection(progress: (loaded: number) => void, signal: AbortSignal, attempt = 0): Promise<CollectionAssets> {
   const {figures,packs} = collectionSources();
+  // Match the phone stage/rail layout. Smaller files preserve original art
+  // and aspect ratio; a missing derivative falls back to the matching original.
+  const phone = window.matchMedia('(width < 48rem)').matches;
+  const phoneSource = (src: string) => src.replace(/\/media\/(looks|products)\//,'/media/phone/$1/');
   // Give the first runway looks and the first rail card assets priority.
   const queue = [...new Set([...figures.slice(0,3),...packs.slice(0,3),...figures.slice(3),...packs.slice(3)])];
   const result = new Map<string,HTMLImageElement>();
@@ -76,7 +80,14 @@ export async function prepareCollection(progress: (loaded: number) => void, sign
     while (!signal.aborted && !failure && cursor < queue.length) {
       const src = queue[cursor++];
       try {
-        const image = await loadImage(src,attempt);
+        const preferred = phone ? phoneSource(src) : src;
+        let image: HTMLImageElement;
+        try {
+          image = await loadImage(preferred,attempt);
+        } catch (error) {
+          if (preferred === src || signal.aborted) throw error;
+          image = await loadImage(src,attempt);
+        }
         if (signal.aborted || failure) return;
         result.set(src,image);
         progress(result.size);

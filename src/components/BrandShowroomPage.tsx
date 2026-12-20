@@ -11,13 +11,13 @@ interface Props {
   brands: readonly Brand[];
   onBrandChange: (id: string) => void;
   onAdd: (product: ShowroomProduct, size: string) => boolean;
+  initialProductId?: string;
   onReady?: () => void;
   onError?: () => void;
 }
 
 const BATCH = 4;
 const shownNumber = (value:number) => value.toLocaleString('en-GB');
-const studioFacets = ['outerwear', 'knitwear', 'dresses', 'accessories'] as const;
 const categoryLabels: Record<ShowroomProduct['category'], string> = {
   outerwear: 'Outerwear', knitwear: 'Knitwear', dresses: 'Dresses', accessories: 'Accessories', tailoring: 'Tailoring', footwear: 'Footwear',
 };
@@ -32,16 +32,12 @@ function getFollows(): string[] {
   }
 }
 
-function PinIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 16 16" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.1"><path d="M13 6.3c0 3.2-5 7.7-5 7.7s-5-4.5-5-7.7a5 5 0 0 1 10 0Z"/><circle cx="8" cy="6.2" r="1.6"/></svg>;
-}
-
-export default function BrandShowroomPage({brand, brands, onBrandChange, onAdd, onReady, onError}: Props) {
+export default function BrandShowroomPage({brand, brands, onBrandChange, onAdd, initialProductId, onReady, onError}: Props) {
   // Key the interior so scrolling, filters and open quick views don't carry to another house.
-  return <Showroom key={brand.id} {...{brand, brands, onBrandChange, onAdd, onReady, onError}} />;
+  return <Showroom key={brand.id} {...{brand, brands, onBrandChange, onAdd, initialProductId, onReady, onError}} />;
 }
 
-function Showroom({brand, brands, onBrandChange, onAdd, onReady, onError}: Props) {
+function Showroom({brand, brands, onBrandChange, onAdd, initialProductId, onReady, onError}: Props) {
   const [category, setCategory] = useState('all');
   const [sizeFilter, setSizeFilter] = useState('all');
   const [maxPrice, setMaxPrice] = useState('all');
@@ -52,14 +48,16 @@ function Showroom({brand, brands, onBrandChange, onAdd, onReady, onError}: Props
   const [quick, setQuick] = useState<ShowroomProduct | null>(null);
   const [size, setSize] = useState('');
   const [problem, setProblem] = useState('');
+  const [mediaReady, setMediaReady] = useState(false);
   const showroom = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const dialogClose = useRef<HTMLButtonElement>(null);
   const productGrid = useRef<HTMLDivElement>(null);
+  const catalogTitle = useRef<HTMLHeadingElement>(null);
   const focusNext = useRef<number | null>(null);
   const following = follows.includes(brand.id);
   const studio = brand.id === 'studio-odaline';
-  const previewTotal = brand.collectionPreviewTotal ?? brand.totalPieces;
+  const previewTotal = brand.collectionPreviewTotal;
 
   const availableCategories = useMemo(
     () => (Object.keys(categoryLabels) as ShowroomProduct['category'][]).filter(c => brand.products.some(p => p.category === c)),
@@ -90,10 +88,19 @@ function Showroom({brand, brands, onBrandChange, onAdd, onReady, onError}: Props
       window.clearTimeout(timeout);
       const hero = images.findIndex(image => image.classList.contains('studio-photo-image'));
       if (hero >= 0 && results[hero].status === 'rejected') onError?.();
-      else onReady?.();
+      else { setMediaReady(true); onReady?.(); }
     });
     return () => {alive = false;window.clearTimeout(timeout);};
   },[onReady,onError]);
+
+  useEffect(() => {
+    if (!mediaReady || !initialProductId) return;
+    const requested = brand.products.find(item => item.id === initialProductId);
+    if (!requested) return;
+    setQuick(requested);
+    setProblem('');
+    setSize(requested.sizes.length === 1 ? requested.sizes[0] : '');
+  }, [brand, initialProductId, mediaReady]);
 
   useEffect(() => {
     if (quick && dialog.current && !dialog.current.open) {
@@ -116,7 +123,7 @@ function Showroom({brand, brands, onBrandChange, onAdd, onReady, onError}: Props
     const next = focusNext.current;
     if (next === null) return;
     focusNext.current = null;
-    const button = productGrid.current?.querySelectorAll<HTMLButtonElement>('.showroom-card-add')[next];
+    const button = productGrid.current?.querySelectorAll<HTMLButtonElement>('.showroom-card-view')[next];
     button?.focus({preventScroll: true});
     button?.closest('article')?.scrollIntoView({
       block: 'nearest',
@@ -130,18 +137,25 @@ function Showroom({brand, brands, onBrandChange, onAdd, onReady, onError}: Props
     if (!onAdd(item, item.sizes[0])) setRoomNotice('Bag limit reached for this piece.');
   }
 
-  const isLogo = /^(?:https?:|\/|data:)|\.(?:svg|webp|png)(?:$|\?)/i.test(brand.monogramLogo);
+  function browseCatalog() {
+    catalogTitle.current?.focus({preventScroll: true});
+    catalogTitle.current?.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+  }
+
   return (
     <div ref={showroom} className={`brand-showroom${studio ? ' studio-showroom' : ''}`} data-brand-showroom="" data-showroom-theme={brand.showroomTheme}>
       <div className="showroom-inner">
-        {studio ? <section className="studio-identity" aria-labelledby="showroom-title">
-          <div className="studio-brandline">
-            <div className="studio-crest" aria-hidden="true">{brand.logoImage ? <img src={brand.logoImage} alt="" /> : brand.monogramLogo}</div>
-            <div className="studio-brand-type">
-              <h1 id="showroom-title" className="font-serif">Studio Odaline</h1>
-              <p className="font-serif italic">{brand.location} <span aria-hidden="true">|</span> Established {brand.estYear} <span aria-hidden="true">|</span> {shownNumber(previewTotal)} Pieces in Collection <small>(Preview)</small></p>
+        <section className="brand-intro" aria-labelledby="showroom-title">
+          <div className="brand-intro-main studio-brandline">
+            <div className="brand-intro-crest studio-crest" aria-hidden="true">
+              {brand.logoImage ? <img src={brand.logoImage} alt="" /> : brand.monogramLogo}
             </div>
-            <div className="studio-brand-actions">
+            <div className="brand-intro-name studio-brand-type">
+              <p className="brand-intro-kicker">Digital showroom</p>
+              <h1 id="showroom-title" className="font-serif">{brand.name}</h1>
+              <p className="brand-intro-tagline font-serif italic">{brand.tagline}</p>
+            </div>
+            <div className="brand-intro-actions studio-brand-actions">
               <button type="button" className="studio-follow font-wide uppercase" aria-pressed={following} onClick={follow}>
                 {following ? 'Following' : 'Follow house'} <span aria-hidden="true">{following ? '✓' : '+'}</span>
               </button>
@@ -149,47 +163,39 @@ function Showroom({brand, brands, onBrandChange, onAdd, onReady, onError}: Props
                 choices={brands.map(option => ({value:option.id,label:option.name}))} />
             </div>
           </div>
-          <div className="studio-meta">
-            <p className="font-serif italic">{brand.tagline}</p>
-            <ul>
-              <li><span aria-hidden="true">★ </span>Rating {brand.rating.toFixed(1)}/5</li>
-              <li>{brand.bestsellers} Curated Bestsellers</li>
-              <li>{brand.shippingLabel ?? 'Free Worldwide Shipping'} <small>(Preview only)</small></li>
-            </ul>
+          <div className="brand-intro-facts">
+            <dl>
+              <div><dt>Based in</dt><dd>{brand.location}</dd></div>
+              <div><dt>Established</dt><dd>{brand.estYear}</dd></div>
+              <div><dt>Showroom</dt><dd>{shownNumber(brand.totalPieces)} preview pieces</dd></div>
+              <div><dt>House edit</dt><dd>{shownNumber(brand.bestsellers)} curated bestsellers</dd></div>
+              <div><dt>Sample rating</dt><dd>{brand.rating.toFixed(1)}/5</dd></div>
+            </dl>
+            <button type="button" className="brand-browse font-wide" onClick={browseCatalog}>Browse collection <span aria-hidden="true">↓</span></button>
           </div>
-        </section> : <section className="showroom-identity" aria-labelledby="showroom-title">
-          <div className="showroom-brand-mark" aria-hidden="true">{isLogo ? <img src={brand.monogramLogo} alt="" /> : brand.monogramLogo}</div>
-          <div className="showroom-identity-copy">
-            <p className="showroom-kicker font-wide uppercase">Digital showroom</p>
-            <h1 id="showroom-title" className="font-serif uppercase">{brand.name}</h1>
-            <p className="showroom-brand-data"><PinIcon /> {brand.location} <span aria-hidden="true">·</span> Est. {brand.estYear} <span aria-hidden="true">·</span> {brand.totalPieces.toLocaleString('en-GB')} pieces</p>
-            <p className="showroom-tagline font-serif italic">{brand.tagline}</p>
-
-          </div>
-          <div className="showroom-brand-actions">
-            <button type="button" className="showroom-follow font-wide uppercase" aria-pressed={following} onClick={follow}>{following ? '✓ Following' : '+ Follow house'}</button>
-            <EditorialDropdown className="showroom-switch" label="Switch brand showroom" value={brand.id} onChange={onBrandChange}
-              choices={brands.map(option => ({value:option.id,label:option.name}))} />
-            <p className="showroom-brand-statline"><span>{brand.bestsellers} bestsellers</span><span>★ {brand.rating.toFixed(1)} · sample rating</span></p>
-          </div>
-        </section>}
+          {(previewTotal || brand.shippingLabel) && <p className="brand-intro-note">
+            {previewTotal && <>Collection concept: {shownNumber(previewTotal)} pieces</>}
+            {previewTotal && brand.shippingLabel && <span aria-hidden="true"> · </span>}
+            {brand.shippingLabel && <>{brand.shippingLabel} (preview only)</>}
+          </p>}
+        </section>
 
         {studio ? <StudioShowroomBanner brand={brand} onOpen={openProduct} onQuickAdd={quickAdd} /> :
           <ShowroomInterior products={brand.products} featured={featured} onOpen={openProduct} onQuickAdd={quickAdd} />}
         {roomNotice && <p className="showroom-room-notice" role="status">{roomNotice}</p>}
 
         <section aria-labelledby="showroom-pieces" className="showroom-catalog">
-          {studio ? <h2 id="showroom-pieces" className="sr-only">Shop the Studio Odaline collection</h2> :
-            <div className="showroom-catalog-heading">
-              <div><p className="showroom-kicker font-wide uppercase">{brand.name} · The collection</p><h2 id="showroom-pieces" className="font-serif italic">Shop the showroom</h2></div>
-              <p className="showroom-result-count" role="status">{filtered.length} {filtered.length === 1 ? 'piece' : 'pieces'}{filtered.length !== brand.totalPieces ? ` · ${brand.totalPieces} in showroom` : ''}</p>
-            </div>}
+          <div className="showroom-catalog-heading">
+            <div><p className="showroom-kicker font-wide uppercase">{brand.name} · The collection</p>
+              <h2 id="showroom-pieces" ref={catalogTitle} tabIndex={-1} className="font-serif">Explore the collection</h2></div>
+            <p className="showroom-result-count" role="status">{filtered.length} {filtered.length === 1 ? 'preview piece' : 'preview pieces'}{filtered.length !== brand.totalPieces ? ` · ${brand.totalPieces} total` : ''}</p>
+          </div>
 
           <div className="showroom-filters">
             <div className="showroom-categories" role="group" aria-label="Product categories">
-              <button type="button" aria-pressed={category === 'all'} onClick={() => {setCategory('all');setVisible(BATCH);}}>All ({shownNumber(studio ? previewTotal : brand.products.length)})</button>
-              {(studio ? studioFacets : availableCategories).map(c => <button key={c} type="button" aria-pressed={category === c} onClick={() => {setCategory(c);setVisible(BATCH);}}>
-                {categoryLabels[c]}{studio && brand.collectionPreviewCounts?.[c] !== undefined && ` (${shownNumber(brand.collectionPreviewCounts[c]!)})`}
+              <button type="button" aria-pressed={category === 'all'} onClick={() => {setCategory('all');setVisible(BATCH);}}>All ({shownNumber(brand.products.length)})</button>
+              {availableCategories.map(c => <button key={c} type="button" aria-pressed={category === c} onClick={() => {setCategory(c);setVisible(BATCH);}}>
+                {categoryLabels[c]}
               </button>)}
             </div>
             <EditorialDropdown className="showroom-category-select" label="Category" caption="Category" value={category} onChange={value => {setCategory(value);setVisible(BATCH);}}
@@ -200,13 +206,11 @@ function Showroom({brand, brands, onBrandChange, onAdd, onReady, onError}: Props
               choices={[{value:'all',label:'All sizes'},...sizes.map(s=>({value:s,label:s}))]} />
             <EditorialDropdown className={studio ? 'studio-sort-filter' : undefined} label="Sort" caption={studio ? 'Sort:' : 'Sort'} value={sort} onChange={value => {setSort(value);setVisible(BATCH);}}
               choices={[{value:'featured',label:'Featured'},{value:'best',label:'Bestsellers'},{value:'low',label:'Price: low to high'},{value:'high',label:'Price: high to low'}]} />
-            {studio && <span className="studio-columns" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth=".75"><path d="M1 1h4v4H1zM7 1h4v4H7zM1 7h4v4H1zM7 7h4v4H7z"/></svg> 4 columns</span>}
           </div>
 
-          {studio && <p className="studio-preview-status" role="status">Collection and category totals are illustrative · {shownNumber(brand.products.length)} shoppable preview pieces{filtered.length !== brand.products.length ? ` · ${shownNumber(filtered.length)} match filters` : ''}</p>}
 
           {products.length ? <div className="showroom-products" ref={productGrid}>
-            {products.map((item,index) => <ProductCard key={item.id} product={item} number={index + 1} studio={studio} onOpen={() => openProduct(item)} />)}
+            {products.map((item,index) => <ProductCard key={item.id} product={item} number={index + 1} brandName={brand.name} onOpen={() => openProduct(item)} onAdd={() => quickAdd(item)} />)}
           </div> : <div className="showroom-empty"><p className="font-serif italic">No pieces match those filters.</p>
             <button type="button" onClick={() => {setCategory('all');setMaxPrice('all');setSizeFilter('all');setVisible(BATCH);}}>Clear filters</button></div>}
 
@@ -216,7 +220,7 @@ function Showroom({brand, brands, onBrandChange, onAdd, onReady, onError}: Props
             </button>
           </div>}
         </section>
-        <footer className="showroom-foot">{studio ? <><span>Smooth scroll to browse collection</span><span aria-hidden="true">·</span><span>Studio Odaline © 2026</span></> : <>{brand.name} <span aria-hidden="true">·</span> Demonstration catalogue</>}</footer>
+        <footer className="showroom-foot">{studio ? <><span>Demonstration catalogue</span><span aria-hidden="true">·</span><span>Studio Odaline © 2026</span></> : <>{brand.name} <span aria-hidden="true">·</span> Demonstration catalogue</>}</footer>
       </div>
       <dialog ref={dialog} className="showroom-quick" id="showroom-quick-view" aria-labelledby="showroom-quick-title" onClose={() => setQuick(null)}
         onCancel={event => {event.preventDefault();setQuick(null);}} onClick={event => {if (event.target === event.currentTarget) setQuick(null);}}>
@@ -290,25 +294,20 @@ function RoomPiece({product, position, garment, onOpen, onQuickAdd}: {product: S
   </div>;
 }
 
-function ProductCard({product, number, studio, onOpen}: {product: ShowroomProduct; number: number; studio: boolean; onOpen: () => void}) {
-  if (studio) return <article className="showroom-product-card studio-product-card">
+function ProductCard({product, number, brandName, onOpen, onAdd}: {product: ShowroomProduct; number: number; brandName: string; onOpen: () => void; onAdd: () => void}) {
+  return <article className="showroom-product-card studio-product-card">
     <div className="studio-product-media"><ProductImage product={product} editorial /></div>
     <div className="studio-product-details">
       <div className="studio-product-copy">
-        <h3 className="uppercase"><span className="studio-card-index" aria-hidden="true">{String(number).padStart(2, '0')} / </span>{product.name}</h3>
-        <p>{formatPrice(product.price)} <span className="studio-card-house">· Studio Odaline</span></p>
+        <h3><button type="button" className="showroom-card-view" aria-haspopup="dialog" onClick={onOpen}>
+          {product.name}
+        </button></h3>
+        <p>{formatPrice(product.price)} <span className="studio-card-house">· {brandName}</span></p>
       </div>
-      <button type="button" className="showroom-card-add" aria-haspopup="dialog" aria-label={`Select size for ${product.name}`} onClick={onOpen}>+</button>
+      <span className="showroom-card-index" aria-hidden="true">{String(number).padStart(2, '0')}</span>
+      <button type="button" className="showroom-card-add" aria-haspopup={product.sizes.length !== 1 ? 'dialog' : undefined}
+        aria-label={`${product.sizes.length === 1 ? 'Quick add' : 'Select size for'} ${product.name}`} onClick={onAdd}>+</button>
     </div>
-  </article>;
-  return <article className="showroom-product-card">
-    <div className="showroom-card-copy">
-      <p className="showroom-kicker font-wide uppercase">{String(number).padStart(2,'0')} · {categoryLabels[product.category]}</p>
-      <h3 className="font-serif italic">{product.name}</h3>
-      <p>{formatPrice(product.price)}</p>
-    </div>
-    <ProductImage product={product} editorial />
-    <button type="button" className="showroom-card-add" aria-haspopup="dialog" aria-label={`Select size for ${product.name}`} onClick={onOpen}>+</button>
   </article>;
 }
 

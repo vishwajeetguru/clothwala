@@ -147,3 +147,20 @@
     height: 7rem;
   }
 }
+
+@media (width < 48rem) {
+  [data-collection-rail] .rail-product-title { font-size: var(--text-product-title,12px); }
+  [data-collection-rail] .rail-product-price { font-size: var(--text-product-meta,12px); }
+  [data-collection-rail] .rail-fit-guide, [data-collection-rail] .rail-wipe-link {
+    min-height: 30px;
+    font-size: var(--text-ui-label,11px);
+    color: var(--color-subtext,#6b6258);
+  }
+  [data-collection-rail] .rail-card-detail .plus { width: 44px; height: 44px; }
+  [data-collection-rail] .heart { width: 44px; height: 44px; }
+  [data-collection-rail] .rail-size-pill { min-width: 30px; min-height: 36px; }
+  [data-collection-rail] .rail-size-close { min-width: 36px; min-height: 40px; }
+  [data-collection-rail] [data-size-expanded] .rail-quick-size,
+  [data-collection-rail] .rail-quick-inner { min-height: 44px; }
+  [data-runway]:not([data-fit-stage],[data-review-stage],[data-wipe-stage]) .runway-controls .shop { min-height: 40px; }
+}

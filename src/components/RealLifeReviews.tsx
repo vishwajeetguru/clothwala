@@ -90,7 +90,7 @@ export default function RealLifeReviews({lookIndex, open, expandedId, onExpand, 
             onClick={() => {rememberTrigger();onExpand(note.id);}}>
             <ReviewImage note={note} editorial={editorial} tone={look.tones.top} />
             <span className="review-card-copy">
-              <span className="review-card-meta">{note.author} · {height(note.heightInches)} · Size {note.size}</span>
+              <span className="review-card-meta">{note.author}<span className="review-mini-height"> · {height(note.heightInches)}</span> · {note.size}</span>
               <span className="review-card-rating" aria-label={`${note.rating} out of 5 sample stars`}>{'★'.repeat(note.rating)}{'☆'.repeat(5-note.rating)}</span>
               <span className="review-card-title font-serif italic">“<span className="review-quote-desktop">{note.title}</span><span className="review-quote-mobile">{lookIndex === 2 ? POPLIN_PHONE_SNIPPETS[index] : note.title}</span>”</span>
               <span className="review-tap font-wide uppercase" aria-hidden="true">{index === 3 ? '+' : '• Tap'}</span>

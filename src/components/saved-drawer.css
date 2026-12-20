@@ -64,3 +64,18 @@
 .saved-look-preview .saved-photo { height: 6rem; }
 .saved-footer .saved-move { background:var(--color-ink,#1b1814); color:var(--color-paper,#fbf9f6); }
 .saved-footer .saved-move:hover { background:#332d25; }
+
+.saved-one-size {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .35rem .54rem;
+  color: var(--color-ink);
+  font-size: .75rem;
+}
+.saved-size-picker { flex: 1 1 100%; min-width: 0; margin: .25rem 0; border: 0; padding: 0; }
+.saved-size-picker legend { font-size: .72rem; color: #65584c; margin-bottom: .3rem; }
+.saved-size-picker div { display: flex; flex-wrap: wrap; gap: .27rem; }
+.saved-size-picker button { min-width: 44px; min-height: 44px; border: 1px solid var(--saved-line); font-size: .75rem; }
+.saved-size-picker button[aria-pressed="true"] { color: var(--color-paper); background: var(--color-ink); }
+.saved-one-size { color: var(--saved-muted); letter-spacing: .08em; font-size: .63rem; }

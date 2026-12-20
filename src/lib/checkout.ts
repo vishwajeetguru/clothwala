@@ -33,7 +33,7 @@ export function addressErrors(address: Address) {
 }
 export const validUpi = (value: string) => /^[a-z\d][a-z\d._-]{1,99}@[a-z\d][a-z\d.-]{1,49}$/i.test(value.trim());
 
-export type CheckoutLine = {key:string; name:string; size:string; quantity:number; price:number; image?:string; colour?:string};
+export type CheckoutLine = {key:string; name:string; size:string; quantity:number; price:number; image?:string; colour?:string; house?:string};
 export function checkoutLines(bag: BagItem[], shots: Manifest['products']): CheckoutLine[] {
   return bag.flatMap(item => {
     const product = bagProduct(item);
@@ -42,7 +42,7 @@ export function checkoutLines(bag: BagItem[], shots: Manifest['products']): Chec
     const colour = bagDisplayColour(item);
     return [{key:bagLineKey(item),name:product.name,size:item.size,quantity:item.qty,
       price:Math.round(product.price*DEMO_RATE),image:shot?.src ?? product.image,
-      colour:colour ? silkLabel(colour) : undefined}];
+      house:item.source==='showroom'?product.label:'Studio Odaline', colour:colour ? silkLabel(colour) : undefined}];
   });
 }
 
@@ -54,9 +54,17 @@ export function checkoutTotals(lines: CheckoutLine[], delivery: Delivery, promo:
   return {subtotal,discount,shipping,handling,total:subtotal-discount+shipping+handling};
 }
 export type Totals = ReturnType<typeof checkoutTotals>;
-export type DemoOrder = {id:string;time:number; method:Method;delivery:Delivery; lines:CheckoutLine[]; totals:Totals};
+export type DemoOrder = {id:string;time:number; method:Method;delivery:Delivery; lines:CheckoutLine[]; totals:Totals; shippingAddress?: Omit<Address,'email'>};
 export const addressKey = 'odaline.checkout.demo-address.v1';
 const ordersKey = 'odaline.checkout.demo-orders.v1';
+export function readDemoOrders(): DemoOrder[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(ordersKey) ?? '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(order => typeof order?.id==='string' && Number.isFinite(order.time) &&
+      Array.isArray(order.lines) && order.lines.length>0 && Number.isFinite(order.totals?.total));
+  } catch {return [];}
+}
 export function savedAddress(): Address {
   try {
     const raw = JSON.parse(localStorage.getItem(addressKey) ?? 'null');

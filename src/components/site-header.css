@@ -149,3 +149,5 @@
   .site-header-utilities .site-header-desktop-utility { display:none; }
   .site-header-utilities { margin-inline-end:var(--header-padding); }
 }
+
+.site-header button[aria-current="page"] {text-decoration:underline;text-underline-offset:.3em;color:var(--color-ink)}

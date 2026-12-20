@@ -109,7 +109,6 @@
 .co-confirm-items li {border:1px solid var(--co-rule);text-align:left;overflow:hidden}
 .co-confirm-items li>div:last-child {padding:.55rem;overflow-wrap:anywhere}
 .co-result-actions {display:flex;justify-content:center;gap:.65rem;flex-wrap:wrap;margin:1rem 0 .35rem}
-.co-tracking {border:1px solid var(--co-rule);padding:.85rem;margin:1rem auto 0;max-width:28rem}
 .co-result--failed {width:min(100%,43rem)}
 .co-failed-panel {border:1px solid var(--co-rule);background:#f8f4ee;padding:clamp(1.3rem,4vw,2.6rem)}
 .co-failed-panel h1 {font-size:clamp(1.9rem,3.6vw,2.75rem)}

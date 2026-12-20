@@ -1,10 +1,11 @@
 import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {BRANDS, type ShowroomProduct} from './lib/brands';
-import {StorefrontJournal, StorefrontProfile, type Utility} from './components/StorefrontUtilities';
+import {StorefrontJournal} from './components/StorefrontUtilities';
 import SearchArchive from './components/SearchArchive';
 import StorefrontLoader from './components/StorefrontLoader';
 import ShopLookDrawer from './components/ShopLookDrawer';
 import {BAG_STORAGE, SAVED_STORAGE, persistShopState, restoreBag, restoreSaved} from './lib/shop-storage';
+import {signedIn} from './lib/account';
 import BagDrawer from './components/BagDrawer';
 import {addPiece, bagLineKey, changeQuantity, changeSize, sizesFor, type BagItem} from './lib/bag';
 import Cursor from './components/Cursor';
@@ -30,18 +31,20 @@ import {useCollectionMedia} from './hooks/useCollectionMedia';
 import {useReducedMotion} from './hooks/useReducedMotion';
 import {activeIndex, cancelLookRequest, goToLook, motion} from './lib/motion';
 
+const Account = lazy(() => import('./components/Account'));
 const Checkout = lazy(() => import('./components/Checkout'));
 const BrandShowroomPage = lazy(() => import('./components/BrandShowroomPage'));
-function routeFromHash(): {page: SitePage | 'checkout'; id?: string; productId?: string} {
+function routeFromHash(): {page: SitePage | 'checkout' | 'account'; id?: string; productId?: string} {
   const [page, id, productId] = window.location.hash.slice(1).split('/');
-  return {page: page === 'brands' || page === 'journal' || page === 'checkout' ? page : 'collection', id, productId};
+  return {page: page === 'brands' || page === 'journal' || page === 'checkout' || page === 'account' ? page : 'collection', id, productId};
 }
 
 const d = (s: number) => ({'--d': `${s}s`}) as React.CSSProperties;
 
 export default function App() {
   const [route, setRoute] = useState(routeFromHash);
-  const [utility,setUtility] = useState<Utility | null>(null);
+  const [utility,setUtility] = useState<'search' | null>(null);
+  const [accountActive,setAccountActive] = useState(signedIn);
   const [searchSelection,setSearchSelection] = useState(0);
   const activeBrand = BRANDS.find(brand => brand.id === route.id) ?? BRANDS[0];
   const page = route.page;
@@ -421,15 +424,27 @@ export default function App() {
     setRoute(routeFromHash());
     setBagOpen(true);
   };
+  const openAccount = (panel = 'profile', order?: string) => {
+    const hash = `#account/${panel}${order?'/'+order:''}`;
+    if (window.location.hash===hash) return;
+    setUtility(null);
+    clearStageModes();
+    window.history.pushState(null,'',hash);
+    setRoute(routeFromHash());
+  };
   if (page === 'checkout') return <Suspense fallback={<main className="p-6" role="status">Opening checkout…</main>}>
-    <Checkout bag={bag} onBackToBag={returnToBag} onBrowse={()=>navigate('collection')} onComplete={()=>setBag([])}/>
+    <Checkout bag={bag} onBackToBag={returnToBag} onBrowse={()=>navigate('collection')} onComplete={()=>setBag([])} onTrack={id=>openAccount('order',id)}/>
   </Suspense>;
 
   return (<>
     <div className={page === 'collection' ? 'flex h-svh flex-col overflow-hidden' : 'flex min-h-svh flex-col'}>
-      <SiteHeader page={page} onNavigate={navigate} fitAtelierOpen={fitAtelierOpen} bag={bagCount} bagOpen={bagOpen} onOpenBag={openBag} overviewOpen={overviewOpen} onOverview={openOverview} savedCount={saved.length} savedOpen={savedOpen} onSaved={openSaved} onSearch={()=>{closeFit(false);setUtility('search');}} onProfile={()=>{closeFit(false);setUtility('profile');}} />
+      <SiteHeader page={page} onNavigate={navigate} fitAtelierOpen={fitAtelierOpen} bag={bagCount} bagOpen={bagOpen} onOpenBag={openBag} overviewOpen={overviewOpen} onOverview={openOverview} savedCount={saved.length} savedOpen={savedOpen} onSaved={openSaved} onSearch={()=>{closeFit(false);setUtility('search');}} onProfile={()=>openAccount()} accountActive={accountActive} />
 
-      {page === 'brands' ? (
+      {page === 'account' ? (
+        <Suspense fallback={<main className="p-6" role="status">Opening account…</main>}>
+          <Account active={accountActive} route={route.id} orderId={route.productId} onNavigate={openAccount} onSession={setAccountActive}/>
+        </Suspense>
+      ) : page === 'brands' ? (
         <main aria-label="Digital showroom" className="flex-1 bg-paper">
           <Suspense fallback={null}>
             <BrandShowroomPage key={`${activeBrand.id}:${searchSelection}`} initialProductId={route.productId} brand={activeBrand} brands={BRANDS} onBrandChange={id => navigate('brands',id)} onAdd={addShowroom} />
@@ -554,7 +569,6 @@ export default function App() {
         if (productId) setSearchSelection(selection=>selection+1);
         navigate('brands',id,productId);
       }} onLook={index=>{setUtility(null);openLook(index);}} />}
-      {utility==='profile' && <StorefrontProfile onClose={()=>setUtility(null)} />}
       <BagDrawer open={bagOpen} items={bag} onDismiss={closeBag} onSize={chooseSize} onQuantity={adjustQuantity} onRemove={removePiece} onCheckout={openCheckout} />
     </div>
   </>);

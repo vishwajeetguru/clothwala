@@ -84,7 +84,7 @@ function Summary({lines,totals,promo,setPromo,address,onEdit,locked}:{lines:Chec
 }
 
 type Step = 'shipping'|'payment'|'confirmed'|'failed';
-export default function Checkout({bag,onBackToBag,onBrowse,onComplete}:{bag:BagItem[];onBackToBag:()=>void;onBrowse:()=>void;onComplete:()=>void}) {
+export default function Checkout({bag,onBackToBag,onBrowse,onComplete,onTrack}:{bag:BagItem[];onBackToBag:()=>void;onBrowse:()=>void;onComplete:()=>void;onTrack:(id:string)=>void}) {
   const [step,setStep] = useState<Step>('shipping');
   const [address,setAddress] = useState(savedAddress);
   const [billing,setBilling] = useState<Address>({...blankAddress});
@@ -104,7 +104,6 @@ export default function Checkout({bag,onBackToBag,onBrowse,onComplete}:{bag:BagI
   const [processing,setProcessing] = useState(false);
   const [order,setOrder] = useState<DemoOrder|null>(null);
   const [stored,setStored] = useState(true);
-  const [tracking,setTracking] = useState(false);
   const [help,setHelp] = useState(false);
   const [shots,setShots] = useState<Manifest['products']>({});
   const heading = useRef<HTMLHeadingElement>(null);
@@ -167,7 +166,8 @@ export default function Checkout({bag,onBackToBag,onBrowse,onComplete}:{bag:BagI
       timer.current=null;
       setProcessing(false);
       if(method==='upi' && upi.trim().toLowerCase()==='fail@upi'){setHelp(false);setStep('failed');return;}
-      const completed:DemoOrder={id:reference.current,time:Date.now(),method,delivery,lines,totals};
+      const completed:DemoOrder={id:reference.current,time:Date.now(),method,delivery,lines,totals,
+        ...(save?{shippingAddress:{name:address.name,phone:address.phone,street:address.street,city:address.city,pin:address.pin,region:address.region}}:{})};
       setOrder(completed);
       setStored(persistDemoOrder(completed));
       setStep('confirmed');
@@ -198,9 +198,8 @@ export default function Checkout({bag,onBackToBag,onBrowse,onComplete}:{bag:BagI
       <h2 className="co-label">Your selections ({order.lines.reduce((n,line)=>n+line.quantity,0)} items)</h2>
       <ul className="co-confirm-items">{order.lines.map(line=><li key={line.key}><Photo line={line}/><div><strong>{line.name}</strong>
         <p className="co-muted">Size {line.size} · Qty {line.quantity}{line.colour && ' · '+line.colour}</p><p>{inr(line.price*line.quantity)}</p></div></li>)}</ul>
-      <div className="co-result-actions"><button type="button" className="co-primary" aria-expanded={tracking} aria-controls="co-tracking" onClick={()=>setTracking(v=>!v)}>Track order</button>
+      <div className="co-result-actions"><button type="button" className="co-primary" onClick={()=>onTrack(order.id)} disabled={!stored}>Track order</button>
         <button type="button" className="co-secondary" onClick={onBrowse}>Continue browsing</button></div>
-      <div id="co-tracking" className="co-tracking" hidden={!tracking}>#{order.id} · Demo order received. No carrier or shipment is connected.</div>
     </main> : step==='failed' ? <main className="co-result co-result--failed" aria-labelledby="checkout-title">
       <div className="co-failed-panel">
         <span className="co-alert-icon" aria-hidden="true">!</span><p className="co-label">Payment incomplete</p>

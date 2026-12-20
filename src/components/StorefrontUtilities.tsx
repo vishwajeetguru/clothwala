@@ -1,65 +1,7 @@
-import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {useEffect,useRef} from 'react';
 import {journalEntries} from '../lib/journal';
-import {addressKey} from '../lib/checkout';
 import {pad2} from '../content';
 import './storefront-utilities.css';
-
-export type Utility = 'search' | 'profile';
-
-function UtilityDialog({onClose,children}:{onClose:()=>void;children:ReactNode}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  useEffect(()=>{
-    const dialog = ref.current;
-    if (!dialog) return;
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog.showModal();
-    dialog.querySelector<HTMLElement>('[data-first-focus]')?.focus();
-    return ()=>{
-      dialog.close();
-      opener.current?.focus({preventScroll:true});
-    };
-  },[]);
-  return <dialog ref={ref} className="utility-dialog utility-dialog--profile" data-site-utility=""
-    aria-labelledby="site-utility-title"
-    onCancel={event=>{event.preventDefault();onClose();}}
-    onClick={event=>{if(event.currentTarget===event.target)onClose();}}>
-    <div className="utility-panel">
-      <header><div><p className="utility-eyebrow">Odaline</p><h2 id="site-utility-title">Your profile</h2></div>
-        <button type="button" aria-label="Close" onClick={onClose}>×</button></header>
-      {children}
-    </div>
-  </dialog>;
-}
-
-const profileKey = 'odaline.profile.v1';
-export function StorefrontProfile({onClose}:{onClose:()=>void}) {
-  const initial = useMemo(()=>{try{return localStorage.getItem(profileKey)?.slice(0,48) ?? '';}catch{return '';}},[]);
-  const [name,setName] = useState(initial);
-  const [message,setMessage] = useState(initial ? 'A profile is saved on this browser.' : '');
-  return <UtilityDialog onClose={onClose}>
-    <p>This is a browser-only profile, not an online account. Your bag and saved pieces stay on this browser; they do not sync to other devices. Clearing your profile also removes any example checkout address saved here.</p>
-    <form onSubmit={event=>{
-      event.preventDefault();
-      const clean = name.trim();
-      if (!clean) {setMessage('Enter a display name first.');return;}
-      try{localStorage.setItem(profileKey,clean);setName(clean);setMessage('Profile saved on this browser.');}
-      catch{setMessage('This browser has blocked local storage.');}
-    }}>
-      <label htmlFor="storefront-name">Display name</label>
-      <input id="storefront-name" value={name} onChange={event=>{setName(event.target.value);setMessage('');}}
-        maxLength={48} data-first-focus="" autoComplete="off"/>
-      <div className="utility-actions">
-        <button type="submit">Save profile</button>
-        <button type="button" onClick={()=>{
-          try{localStorage.removeItem(profileKey);localStorage.removeItem(addressKey);setName('');setMessage('Profile removed. Your bag and saved items were kept.');}
-          catch{setMessage('This browser has blocked local storage.');}
-        }}>Clear profile</button>
-      </div>
-      <p role="status">{message}</p>
-    </form>
-  </UtilityDialog>;
-}
 
 export function StorefrontJournal({onLook,note}:{onLook:(index:number)=>void;note?:string}) {
   const linkedHeading = useRef<HTMLHeadingElement>(null);

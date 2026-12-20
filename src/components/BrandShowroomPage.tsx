@@ -220,7 +220,7 @@ function Showroom({brand, brands, onBrandChange, onAdd, initialProductId, onRead
             </button>
           </div>}
         </section>
-        <footer className="showroom-foot">{studio ? <><span>Demonstration catalogue</span><span aria-hidden="true">·</span><span>Studio Odaline © 2026</span></> : <>{brand.name} <span aria-hidden="true">·</span> Demonstration catalogue</>}</footer>
+        <footer className="showroom-foot">{studio ? <><span>Demo catalogue · Product imagery is illustrative</span><span aria-hidden="true">·</span><span>Studio Odaline © 2026</span></> : <>{brand.name} <span aria-hidden="true">·</span> Demo catalogue · Product imagery is illustrative</>}</footer>
       </div>
       <dialog ref={dialog} className="showroom-quick" id="showroom-quick-view" aria-labelledby="showroom-quick-title" onClose={() => setQuick(null)}
         onCancel={event => {event.preventDefault();setQuick(null);}} onClick={event => {if (event.target === event.currentTarget) setQuick(null);}}>
@@ -281,7 +281,7 @@ function ShowroomInterior({products, featured, onOpen, onQuickAdd}: {products: r
 }
 
 function RoomPiece({product, position, garment, onOpen, onQuickAdd}: {product: ShowroomProduct; position:number; garment?:boolean; onOpen:()=>void; onQuickAdd:()=>void}) {
-  return <div className="showroom-room-piece" data-hanging={garment || undefined} style={{'--piece-x': `${position}%`} as CSSProperties}>
+  return <div className="showroom-room-piece" data-photo-packshot={product.image.includes('/showroom/products/') || undefined} data-hanging={garment || undefined} style={{'--piece-x': `${position}%`} as CSSProperties}>
     {garment && <svg className="showroom-hanger" viewBox="0 0 60 26" aria-hidden="true"><path d="M30 8V6c0-3 4-3 4-5M30 8 5 20h50Z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" /></svg>}
     <ProductImage product={product} />
     <button type="button" className="showroom-piece-trigger" aria-haspopup="dialog" aria-label={`Quick view ${product.name}`} onClick={onOpen}>

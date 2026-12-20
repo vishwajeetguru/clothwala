@@ -20,3 +20,5 @@ npm run dev
 `npm run lint` checks TypeScript. `npm run build` creates the static site in `dist/`. GitHub Actions builds with `/clothwala/` as the base path and deploys to GitHub Pages on pushes to `main`.
 
 The Studio Odaline showroom uses a [reference boutique photo by Arina Krasnikova](https://www.pexels.com/photo/clothes-hanging-on-a-boutique-5418897/).
+
+Catalogue product imagery is illustrative, including generated photographic-style packshots for the showroom-only demo pieces. It does not show verified vendor stock.

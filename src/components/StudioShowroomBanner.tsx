@@ -70,6 +70,8 @@ export default function StudioShowroomBanner({brand, onOpen, onQuickAdd}: Props)
       <div id={selectionId} className="studio-photo-selection">
         <p className="sr-only" role="status">{selected ? `${selected.name}, ${price(selected.price)}. Quick view and add below the showroom photo.` : ''}</p>
         {selected && <div className="studio-photo-preview">
+          <img className="studio-photo-selection-thumb" src={selected.image} width={48} height={56}
+            decoding="async" alt="" onError={event=>{event.currentTarget.hidden=true;}} key={selected.id} />
           <p className="studio-photo-selection-copy">
             <strong>{selected.name}</strong>
             <span>{price(selected.price)}</span>

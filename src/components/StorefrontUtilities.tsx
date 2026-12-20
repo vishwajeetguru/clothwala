@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {mediaManifest} from '../lib/assets';
 import {BRANDS} from '../lib/brands';
 import {looks, pad2, price} from '../content';
 import './storefront-utilities.css';
@@ -19,46 +20,90 @@ function UtilityDialog({kind,onClose,children}:{kind:Utility;onClose:()=>void;ch
       opener.current?.focus({preventScroll:true});
     };
   },[]);
-  return <dialog ref={ref} className="utility-dialog" data-site-utility=""
+  return <dialog ref={ref} className={`utility-dialog utility-dialog--${kind}`} data-site-utility=""
     aria-labelledby="site-utility-title"
     onCancel={event=>{event.preventDefault();onClose();}}
     onClick={event=>{if(event.currentTarget===event.target)onClose();}}>
     <div className="utility-panel">
-      <header><div><p className="utility-eyebrow">Odaline</p><h2 id="site-utility-title">{kind==='search'?'Find a piece':'Your profile'}</h2></div>
-        <button type="button" aria-label="Close" onClick={onClose}>×</button></header>
+      <header><div><p className="utility-eyebrow">Odaline</p><h2 id="site-utility-title">{kind==='search'?'Find your next piece':'Your profile'}</h2></div>
+        <button type="button" aria-label={kind==='search'?'Close search':'Close'} onClick={onClose}>×</button></header>
       {children}
     </div>
   </dialog>;
 }
 
-type SearchEntry = {key:string;title:string;detail:string;terms:string} & ({brandId:string;productId?:string} | {lookIndex:number});
+type SearchEntry = {key:string;title:string;detail:string;terms:string;image?:string;monogram?:string;kind:'product'|'brand'|'look'} & ({brandId:string;productId?:string} | {lookIndex:number});
 const searchEntries: SearchEntry[] = [
   ...BRANDS.flatMap(brand=>[
-    {key:brand.id,title:brand.name,detail:brand.location,terms:brand.tagline,brandId:brand.id},
-    ...brand.products.map(item=>({key:item.id,title:item.name,detail:`${brand.name} · ${price(item.price)}`,terms:`${item.category} ${item.description}`,brandId:brand.id,productId:item.id})),
+    {key:brand.id,title:brand.name,detail:brand.location,terms:brand.tagline,brandId:brand.id,kind:'brand' as const,image:brand.logoImage,monogram:brand.monogramLogo},
+    ...brand.products.map(item=>({key:item.id,title:item.name,detail:`${brand.name} · ${price(item.price)}`,terms:`${item.category} ${item.description}`,brandId:brand.id,productId:item.id,image:item.image,kind:'product' as const})),
   ]),
-  ...looks.map((look,i)=>({key:`look-${i}`,title:look.title,detail:`Collection · Look ${pad2(i+1)}`,terms:look.products.map(item=>item.name).join(' '),lookIndex:i})),
+  ...looks.map((look,i)=>({key:`look-${i}`,title:look.title,detail:`Collection · Look ${pad2(i+1)}`,terms:look.products.map(item=>item.name).join(' '),lookIndex:i,kind:'look' as const,image:mediaManifest.looks[pad2(i+1)]?.src})),
+];
+
+const normalizeSearch = (value:string) => value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const suggestions = ['Poplin','Knitwear','Accessories','Studio Odaline'];
+const searchKey = 'odaline.search.recent.v1';
+const groupLabels = {product:'Pieces',brand:'Houses',look:'Runway looks'} as const;
+const featured = [
+  ...searchEntries.filter(entry => ['brand:studio-odaline:08-1','brand:studio-odaline:03-1','brand:studio-odaline:08-2','brand:studio-odaline:07-2'].includes(entry.key)),
+  ...searchEntries.filter(entry => entry.key==='look-2' || entry.key==='studio-odaline'),
 ];
 
 export function StorefrontSearch({onClose,onBrand,onLook}:{onClose:()=>void;onBrand:(id:string,productId?:string)=>void;onLook:(index:number)=>void}) {
   const [query,setQuery] = useState('');
-  const tokens = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const matches = tokens.length ? searchEntries.filter(entry=>{
-    const text = `${entry.title} ${entry.detail} ${entry.terms}`.toLocaleLowerCase();
-    return tokens.every(token=>text.includes(token));
-  }) : searchEntries.filter(entry=>!('productId' in entry)).slice(0,7);
+  const [visible,setVisible] = useState(24);
+  const [group,setGroup] = useState<SearchEntry['kind']|'all'>('all');
+  const [recent,setRecent] = useState<string[]>(()=>{
+    try{
+      const values: unknown = JSON.parse(localStorage.getItem(searchKey) ?? '[]');
+      return Array.isArray(values) ? values.filter((v):v is string=>typeof v==='string'&&v.length<=80).slice(0,4) : [];
+    }catch{return [];}
+  });
+  const input = useRef<HTMLInputElement>(null);
+  const term = normalizeSearch(query);
+  const matches = useMemo(()=>{
+    if (!term) return featured;
+    const tokens = term.split(' ');
+    return searchEntries.map(entry=>{
+      const title=normalizeSearch(entry.title);
+      const haystack=normalizeSearch(`${entry.title} ${entry.detail} ${entry.terms}`);
+      const rank=title===term?4:title.startsWith(term)?3:title.includes(term)?2:tokens.every(t=>title.includes(t))?1:0;
+      return {entry,rank,match:tokens.every(t=>haystack.includes(t))};
+    }).filter(item=>item.match).sort((a,b)=>b.rank-a.rank).map(item=>item.entry);
+  },[term]);
+  const filtered = group==='all' || !term ? matches : matches.filter(entry=>entry.kind===group);
+  function persist(values:string[]){
+    setRecent(values);
+    try{localStorage.setItem(searchKey,JSON.stringify(values));}catch{/* current-session fallback */}
+  }
+  function update(value:string){setQuery(value);setGroup('all');setVisible(24);}
+  function open(entry:SearchEntry){
+    if (term) persist([query.trim(), ...recent.filter(value=>normalizeSearch(value)!==term)].slice(0,4));
+    if ('lookIndex' in entry) onLook(entry.lookIndex);
+    else onBrand(entry.brandId,entry.productId);
+  }
   return <UtilityDialog kind="search" onClose={onClose}>
-    <label htmlFor="storefront-query">Products, brands, and collection looks</label>
-    <input id="storefront-query" type="search" value={query} onChange={event=>setQuery(event.target.value)}
-      placeholder="Try poplin, knit, or Studio Odaline" data-first-focus="" autoComplete="off"/>
-    <p role="status">{tokens.length ? `${matches.length} ${matches.length===1?'match':'matches'}${matches.length>24?' · Showing the first 24':''}` : 'Explore the showroom and collection'}</p>
-    <ul className="utility-results">{matches.slice(0,24).map(entry=><li key={entry.key}>
-      <button type="button" onClick={()=>{
-        if ('lookIndex' in entry) onLook(entry.lookIndex);
-        else onBrand(entry.brandId,entry.productId);
-      }}><span><strong>{entry.title}</strong><small>{entry.detail}</small></span><span aria-hidden="true">↗</span></button>
-    </li>)}</ul>
-    {!matches.length && <p>Try a shorter phrase or search by brand name.</p>}
+    <form className="search-field" role="search" onSubmit={event=>{event.preventDefault();if(filtered[0]&&term)open(filtered[0]);}}>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.35"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <label htmlFor="storefront-query">Search pieces, houses and runway looks</label>
+      <input ref={input} id="storefront-query" type="search" value={query} onChange={event=>update(event.target.value)}
+        placeholder="Try poplin, suede, or a house name" maxLength={80} data-first-focus="" autoComplete="off"/>
+      {query && <button type="button" aria-label="Clear search" onClick={()=>{update('');input.current?.focus();}}>×</button>}
+    </form>
+    {!term && <div className="search-discovery">
+      {recent.length>0 && <div className="search-chip-row"><span>Recent</span>{recent.map(value=><button key={value} onClick={()=>update(value)}>{value}</button>)}<button className="search-reset" onClick={()=>persist([])}>Clear recent</button></div>}
+      <div className="search-chip-row"><span>Explore</span>{suggestions.map(value=><button key={value} onClick={()=>update(value)}>{value}</button>)}</div>
+    </div>}
+    {term && <div className="search-chip-row search-filters" role="group" aria-label="Filter search results">
+      {(['all','product','brand','look'] as const).map(kind=><button key={kind} aria-pressed={group===kind} onClick={()=>{setGroup(kind);setVisible(24);}}>{kind==='all'?'All':groupLabels[kind]} <small>{kind==='all'?matches.length:matches.filter(entry=>entry.kind===kind).length}</small></button>)}
+    </div>}
+    <div className="search-results-heading"><h3>{term?'Search results':'A few pieces to begin'}</h3><p role="status">{term?`${filtered.length} ${filtered.length===1?'result':'results'}`:'From the collection'}</p></div>
+    {filtered.length>0 ? <ul className="utility-results">{filtered.slice(0,visible).map(entry=><li key={entry.key}>
+      <button type="button" onClick={()=>open(entry)}><span className="search-thumb" data-kind={entry.kind}>{entry.image && <img src={entry.image} alt="" loading="lazy" decoding="async" onError={event=>{event.currentTarget.hidden=true;}}/>}{entry.monogram && <span aria-hidden="true">{entry.monogram}</span>}</span>
+        <span className="search-result-copy"><span>{entry.kind==='product'?'Piece':entry.kind==='brand'?'House':'Runway look'}</span><strong>{entry.title}</strong><small>{entry.detail}</small></span><span className="search-arrow" aria-hidden="true">↗</span></button>
+    </li>)}</ul> : <div className="search-no-match"><p>No matches for “{query.trim()}”. Try a material, silhouette, or house name.</p><button onClick={()=>{update('');input.current?.focus();}}>Start a new search</button></div>}
+    {filtered.length>visible && <button className="search-more" onClick={()=>setVisible(current=>current+24)}>Show more results</button>}
   </UtilityDialog>;
 }
 

@@ -25,3 +25,49 @@
 .journal-entries details{margin:.85rem 0}
 .journal-entries summary{cursor:pointer;width:max-content;min-height:36px}
 .journal-entries button{margin-top:1rem}
+
+/* Search is a browsable editorial index, not the compact Profile utility. */
+.utility-dialog--search{width:min(62rem,calc(100% - 2rem));max-height:88dvh;border-radius:0;background:#f9f6f0;overscroll-behavior:contain}
+.utility-dialog--search::backdrop{background:rgb(28 23 19 / .56)}
+.utility-dialog--search .utility-panel{padding:clamp(1.1rem,3.7vw,2.5rem)}
+.utility-dialog--search header{align-items:center;margin-bottom:1.25rem}
+.utility-dialog--search h2{font-size:clamp(2.5rem,5.5vw,4.1rem);letter-spacing:-.035em;margin:0}
+.utility-dialog--search .utility-eyebrow{letter-spacing:.22em}
+.utility-dialog--search .search-field{display:grid;grid-template-columns:1.35rem minmax(0,1fr) auto;align-items:center;gap:.65rem;padding-inline:.7rem;background:#fffdf8;border:1px solid #b8ab9d}
+.utility-dialog--search .search-field:focus-within{outline:2px solid #604632;outline-offset:2px}
+.utility-dialog--search .search-field label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.utility-dialog--search .search-field input{border:0;outline:none;box-shadow:none;background:none;margin:0;padding:.75rem 0;font-size:1rem;min-height:52px}
+.utility-dialog--search .search-field input::-webkit-search-cancel-button{display:none}
+.utility-dialog--search .search-field button{width:44px;min-height:44px;font-size:1.4rem}
+.search-discovery,.search-filters{margin-block:1rem 1.5rem}
+.search-chip-row{display:flex;align-items:center;flex-wrap:wrap;gap:.375rem;margin-top:.4rem;font-size:.75rem}
+.search-chip-row>span{min-width:3.5rem;color:#5f5549}
+.search-chip-row button{max-width:100%;overflow-wrap:anywhere;padding:.35rem .7rem;min-height:44px;border:1px solid #d3c8b9;border-radius:2rem;text-align:left}
+.search-chip-row button[aria-pressed=true]{background:#352b22;color:#fffaf0;border-color:#352b22}
+.search-chip-row .search-reset{border-color:transparent;text-decoration:underline}
+.search-results-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem 1rem;flex-wrap:wrap;border-bottom:1px solid #d4c9bc;padding-bottom:.45rem;margin-top:1.2rem}
+.search-results-heading h3{font:400 clamp(1.5rem,3.4vw,2.05rem)/1.1 var(--font-serif,Georgia,serif);margin:0}
+.search-results-heading p{font-size:.75rem;color:#65594e;margin:0}
+.utility-dialog--search .utility-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem .75rem}
+.utility-dialog--search .utility-results button{display:flex;position:relative;align-items:stretch;justify-content:flex-start;flex-direction:column;gap:.5rem;border:0;padding:0 0 .5rem;height:100%;background:#fffdf9}
+.utility-dialog--search .utility-results button:hover{background:#efebe2}
+.search-thumb{aspect-ratio:5/4;width:100%;background:radial-gradient(ellipse at 52% 30%,#faf7ef,#e9e0d4 105%);display:grid;place-items:center;overflow:hidden}
+.search-thumb img{width:100%;height:100%;min-height:0;object-fit:contain;display:block;padding:.35rem;grid-area:1/1;z-index:1}
+.search-thumb img[hidden]{display:none}
+.search-thumb[data-kind=brand] img{width:43%;height:64%}
+.search-thumb>span{grid-area:1/1;font:400 2.6rem var(--font-serif,Georgia,serif)}
+.search-result-copy{display:flex;flex-direction:column;padding:.05rem 1.5rem .2rem .65rem;overflow-wrap:anywhere}
+.search-result-copy>span{color:#615448;font-size:.69rem;text-transform:uppercase;letter-spacing:.08em}
+.search-result-copy strong{font:600 1rem/1.25 var(--font-serif,Georgia,serif)}
+.search-arrow{position:absolute;right:.5rem;bottom:.55rem;color:#59493a}
+.search-no-match{padding:1.4rem 0}
+.search-no-match button,.search-more{min-height:44px;padding:.4rem .9rem;border:1px solid #b8ab9d;margin-top:.7rem}
+@media(max-width:47.99rem){
+  .utility-dialog--search{width:100%;height:100dvh;max-height:100dvh;max-width:none;margin:0;border:0}
+  .utility-dialog--search .utility-panel{padding:max(1.1rem,env(safe-area-inset-top)) max(.85rem,env(safe-area-inset-right)) max(1.25rem,env(safe-area-inset-bottom)) max(.85rem,env(safe-area-inset-left))}
+  .utility-dialog--search header button{flex:0 0 44px}
+  .utility-dialog--search .utility-results{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .search-thumb{aspect-ratio:1/1}
+  .search-chip-row{gap:.3rem;font-size:.72rem}
+  .search-chip-row button{padding-inline:.6rem}
+}

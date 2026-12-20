@@ -504,3 +504,11 @@
   .brand-showroom .showroom-result-count { max-width: 32%; }
   .brand-showroom .studio-product-details { min-height: 4.05rem; padding: .52rem .35rem .52rem .55rem; }
 }
+
+/* Blend the studio sweep into the shelf display without changing the catalogue photo. */
+.showroom-room-piece[data-photo-packshot] img {
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(to right, transparent, black 7%, black 93%, transparent),
+    linear-gradient(to bottom, transparent, black 7%, black 93%, transparent);
+  mask-composite: intersect;
+}

@@ -18,87 +18,90 @@ export const mediaManifest: Manifest = {
 const manifest = Promise.resolve(mediaManifest);
 export const loadManifest = () => manifest;
 
-const pending = new Map<string, Promise<HTMLImageElement>>();
+const pending = new Map<string, {image: HTMLImageElement; job: Promise<HTMLImageElement>}>();
 const params = (attempt: number) => attempt ? `?retry=${attempt}` : '';
 
 /** Resolve only once a real, nonempty image has been downloaded and decoded. */
-export function loadImage(src: string, attempt = 0): Promise<HTMLImageElement> {
+export function loadImage(src: string, attempt = 0, priority: 'high' | 'low' = 'low'): Promise<HTMLImageElement> {
   const existing = pending.get(src);
-  if (existing) return existing;
+  if (existing) {
+    if (priority === 'high') existing.image.fetchPriority = priority;
+    return existing.job;
+  }
   const img = new Image();
   img.decoding = 'async';
+  img.fetchPriority = priority;
   const job = new Promise<HTMLImageElement>((resolve,reject) => {
     const timer = window.setTimeout(() => {
       reject(new Error(`Image timed out: ${src}`));
       img.removeAttribute('src');
-    }, 45_000);
+    }, 12_000);
     img.src = src + params(attempt);
     void img.decode().then(() => {
       if (!img.naturalWidth || !img.naturalHeight) throw new Error(`Empty image: ${src}`);
       resolve(img);
     }).catch(reject).finally(() => window.clearTimeout(timer));
   });
-  pending.set(src,job);
-  void job.catch(() => {if (pending.get(src) === job) pending.delete(src);});
+  pending.set(src,{image:img,job});
+  void job.catch(() => {if (pending.get(src)?.job === job) pending.delete(src);});
   return job;
 }
 
-export interface CollectionAssets {
-  figures: HTMLImageElement[];
-  packshots: Record<string,string>;
-}
+type Progress = (loaded: number) => void;
 
-function collectionSources() {
-  const figures: string[] = [], packs: string[] = [];
-  for (const [index,look] of looks.entries()) {
+/** Commit a look atomically: no portrait enters the stage without its rail photos. */
+export function createCollectionCache() {
+  const figures: (HTMLImageElement | undefined)[] = Array(looks.length).fill(undefined);
+  const packshots: Record<string,string> = {};
+  const jobs = new Map<number,{promise:Promise<void>;loaded:number;watchers:Set<Progress>;requests:Map<string,string>}>();
+  const has = (index:number) => !!figures[index];
+
+  async function load(index:number, progress?:Progress, attempt = 0) {
+    const look = looks[index];
     const id = String(index + 1).padStart(2,'0');
     const figure = mediaManifest.looks[id];
-    const products = mediaManifest.products[id];
-    if (!figure?.src || products?.length !== look.products.length || products.some(item => !item.src)) {
+    const pieces = mediaManifest.products[id];
+    if (!look || !figure?.src || pieces?.length !== look.products.length || pieces.some(piece=>!piece.src)) {
       throw new Error(`Incomplete image inventory for look ${id}`);
     }
-    figures.push(figure.src);
-    packs.push(...products.map(item => item.src));
-  }
-  return {figures,packs};
-}
-
-export const collectionImageCount = looks.length + looks.reduce((count,look) => count + look.products.length,0);
-
-/** Load the full set before mounting the stage. Bound simultaneous work on phones. */
-export async function prepareCollection(progress: (loaded: number) => void, signal: AbortSignal, attempt = 0): Promise<CollectionAssets> {
-  const {figures,packs} = collectionSources();
-  // Match the phone stage/rail layout. Smaller files preserve original art
-  // and aspect ratio; a missing derivative falls back to the matching original.
-  const phone = window.matchMedia('(width < 48rem)').matches;
-  const phoneSource = (src: string) => src.replace(/\/media\/(looks|products)\//,'/media/phone/$1/');
-  // Give the first runway looks and the first rail card assets priority.
-  const queue = [...new Set([...figures.slice(0,3),...packs.slice(0,3),...figures.slice(3),...packs.slice(3)])];
-  const result = new Map<string,HTMLImageElement>();
-  let cursor = 0, failure: unknown;
-  async function worker() {
-    while (!signal.aborted && !failure && cursor < queue.length) {
-      const src = queue[cursor++];
-      try {
-        const preferred = phone ? phoneSource(src) : src;
-        let image: HTMLImageElement;
-        try {
-          image = await loadImage(preferred,attempt);
-        } catch (error) {
-          if (preferred === src || signal.aborted) throw error;
-          image = await loadImage(src,attempt);
+    if (has(index)) {progress?.(4);return;}
+    const existing = jobs.get(index);
+    if (existing) {
+      if (progress) {
+        progress(existing.loaded);
+        existing.watchers.add(progress);
+        for (const url of existing.requests.values()) {
+          const photo = pending.get(url)?.image;
+          if (photo) photo.fetchPriority = 'high';
         }
-        if (signal.aborted || failure) return;
-        result.set(src,image);
-        progress(result.size);
-      } catch (error) { failure = error; }
+      }
+      try {await existing.promise;} finally {if (progress) existing.watchers.delete(progress);}
+      return;
     }
+    const phone = window.matchMedia('(width < 48rem)').matches;
+    const entry = {promise:Promise.resolve(),loaded:0,watchers:new Set<Progress>(),requests:new Map<string,string>()};
+    if (progress) entry.watchers.add(progress);
+    const read = async (src:string) => {
+      const preferred = phone ? src.replace(/\/media\/(looks|products)\//,'/media/phone/$1/') : src;
+      const priority = () => entry.watchers.size ? 'high' as const : 'low' as const;
+      let image:HTMLImageElement;
+      entry.requests.set(src,preferred);
+      try {image = await loadImage(preferred,attempt,priority());}
+      catch (error) {
+        if (preferred === src) throw error;
+        entry.requests.set(src,src);
+        image = await loadImage(src,attempt,priority());
+      }
+      entry.loaded++;
+      entry.watchers.forEach(watcher=>watcher(entry.loaded));
+      return image;
+    };
+    entry.promise = Promise.all([figure,...pieces].map(asset=>read(asset.src))).then(([portrait,...shots])=>{
+      pieces.forEach((piece,i)=>{packshots[piece.src]=shots[i].src;});
+      figures[index]=portrait;
+    });
+    jobs.set(index,entry);
+    try {await entry.promise;} finally {jobs.delete(index);entry.watchers.clear();}
   }
-  await Promise.all(Array.from({length:Math.min(6,queue.length)},worker));
-  if (signal.aborted) throw new DOMException('Loading cancelled','AbortError');
-  if (failure) throw failure;
-  return {
-    figures: figures.map(src => result.get(src)!),
-    packshots: Object.fromEntries(packs.map(src => [src,result.get(src)!.src])),
-  };
+  return {figures,packshots,has,load};
 }

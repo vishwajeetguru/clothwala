@@ -11,9 +11,9 @@
   color: var(--color-ink);
 }
 .studio-photo-image,
-.studio-photo-frame picture,
 .studio-photo-targets { position: absolute; inset: 0; width: 100%; height: 100%; }
 .studio-photo-image { display: block; object-fit: cover; }
+.studio-photo-fallback { position: absolute; inset: 0; padding: .55rem .75rem; background: #c4b3a1; color: #382e24; font-size: .75rem; }
 .studio-photo-frame::after {
   content: ''; position: absolute; inset: 52% 0 0; z-index: 0;
   background: linear-gradient(transparent 43%, rgb(27 24 20 / .66));
@@ -59,7 +59,8 @@
 .studio-photo-caption > span { text-align: right; text-transform: uppercase; }
 @media (width < 48rem) {
   .studio-photo-frame { aspect-ratio: 1.915; max-height: clamp(8rem, 21svh, 15rem); }
-  .studio-photo-marker { top: calc(50% + var(--photo-y-phone)); }
+  .studio-photo-frame[data-photo-layout="phone"] .studio-photo-marker { top: calc(50% + var(--photo-y-phone)); }
+  .studio-photo-frame[data-photo-layout="wide"] .studio-photo-image { object-fit: contain; }
   .studio-photo-caption { font-size: .53rem; padding: .36rem .48rem; }
   .studio-photo-preview { gap: .28rem; }
   .studio-photo-selection-copy { flex-basis: 100%; padding-block: .24rem; }

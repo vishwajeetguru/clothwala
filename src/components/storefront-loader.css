@@ -41,3 +41,19 @@
   .storefront-loader[data-open="false"],.storefront-loader-rule span,.storefront-loader-retry { transition: none; }
   .storefront-loader-rule[data-indeterminate] span { animation: none; transform: scaleX(1); }
 }
+
+/* Loading belongs to the stage, never to the masthead or its dialogs. */
+.storefront-loader { position: absolute; z-index: 30; }
+.storefront-loader[data-compact] {
+  inset: auto auto .8rem 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 2rem), 21rem);
+  padding: .65rem .9rem;
+  border: 1px solid var(--color-rule);
+  background: var(--color-paper);
+  pointer-events: none;
+}
+.storefront-loader[data-compact][data-open="true"][data-problem] { pointer-events: auto; }
+.storefront-loader[data-compact] .storefront-loader-rule { margin-block: .3rem 0; }
+.storefront-loader-actions { display:flex; flex-wrap:wrap; justify-content:center; gap: .4rem; }
+.storefront-loader-actions > a { display:inline-grid; place-items:center; }

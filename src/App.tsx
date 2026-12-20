@@ -1,6 +1,5 @@
 import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {BRANDS, type ShowroomProduct} from './lib/brands';
-import {collectionImageCount, prepareCollection, type CollectionAssets} from './lib/assets';
 import {StorefrontJournal, StorefrontProfile, type Utility} from './components/StorefrontUtilities';
 import SearchArchive from './components/SearchArchive';
 import StorefrontLoader from './components/StorefrontLoader';
@@ -27,8 +26,9 @@ import './components/review-mode.css';
 import SavedDrawer, {type SavedItem} from './components/SavedDrawer';
 import {brand, looks, pad2} from './content';
 import {useActiveIndex} from './hooks/useActiveIndex';
+import {useCollectionMedia} from './hooks/useCollectionMedia';
 import {useReducedMotion} from './hooks/useReducedMotion';
-import {activeIndex, goToLook, motion, step} from './lib/motion';
+import {activeIndex, cancelLookRequest, goToLook, motion, step} from './lib/motion';
 
 const BrandShowroomPage = lazy(() => import('./components/BrandShowroomPage'));
 function routeFromHash(): {page: SitePage; id?: string; productId?: string} {
@@ -44,64 +44,32 @@ export default function App() {
   const [searchSelection,setSearchSelection] = useState(0);
   const activeBrand = BRANDS.find(brand => brand.id === route.id) ?? BRANDS[0];
   const page = route.page;
-  const [collection, setCollection] = useState<CollectionAssets | null>(null);
-  const [downloaded, setDownloaded] = useState(0);
-  const [rendered, setRendered] = useState(false);
-  const [railReady, setRailReady] = useState(false);
-  const [collectionProblem, setCollectionProblem] = useState('');
-  const [collectionAttempt, setCollectionAttempt] = useState(0);
-  const [brandReady, setBrandReady] = useState('');
-  const [brandError, setBrandError] = useState('');
-  const [brandAttempt, setBrandAttempt] = useState(0);
-  const showroomKey = `${activeBrand.id}:${brandAttempt}`;
-  const brandProblem = brandError === showroomKey ? 'The showroom photos did not finish loading.' : '';
-  const booting = page === 'collection' ? !collection || !rendered || !railReady || !!collectionProblem
-    : page === 'brands' && (brandReady !== showroomKey || !!brandProblem);
-
-  useEffect(() => {
-    if (page !== 'collection' || collection) return;
-    const cancel = new AbortController();
-    void prepareCollection(setDownloaded,cancel.signal,collectionAttempt).then(images => {
-      if (!cancel.signal.aborted) setCollection(images);
-    }, () => {
-      if (!cancel.signal.aborted) setCollectionProblem('Some collection photos could not load. Check your connection and try again.');
-    });
-    return () => cancel.abort();
-  },[page,collection,collectionAttempt]);
-
-  useLayoutEffect(() => {
-    if (page !== 'collection') {setRendered(false);setRailReady(false);}
-    if (page !== 'brands') {setBrandReady('');setBrandError('');}
-  },[page]);
-
-  const onReady = useCallback(() => {setRendered(true);}, []);
-  const onRailReady = useCallback(() => {setRailReady(true);}, []);
-  const onRunwayError = useCallback(() => {setCollectionProblem('The runway could not start on this device.');}, []);
-  const onRailError = useCallback(() => {setCollectionProblem('Some product photos could not be prepared.');}, []);
-  const onShowroomReady = useCallback(() => {setBrandReady(showroomKey);},[showroomKey]);
-  const onShowroomError = useCallback(() => {setBrandError(showroomKey);},[showroomKey]);
-
-  useLayoutEffect(() => {
-    if (page === 'collection' && !booting) document.documentElement.classList.add('is-in');
-  },[page,booting]);
-
-  function retryLoading() {
-    if (page === 'brands') {
-      setBrandError('');
-      setBrandReady('');
-      setBrandAttempt(attempt => attempt + 1);
-    } else {
-      setCollectionProblem('');
-      setDownloaded(0);
-      setRendered(false);
-      setRailReady(false);
-      setCollection(null);
-      setCollectionAttempt(Date.now());
-    }
-  }
-  const stageRef = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   const active = useActiveIndex();
+  const media = useCollectionMedia(page==='collection',active);
+  const [rendered,setRendered] = useState(false);
+  const [renderProblem,setRenderProblem] = useState('');
+  const [rendererEpoch,setRendererEpoch] = useState(0);
+  const stageRef = useRef<HTMLElement>(null);
+  const opening = !media.started || !rendered || !!renderProblem;
+
+  useLayoutEffect(()=>{
+    if (page!=='collection') {setRendered(false);setRenderProblem('');}
+  },[page]);
+  useLayoutEffect(()=>{
+    if(page==='collection'&&!opening)document.documentElement.classList.add('is-in');
+  },[page,opening]);
+
+  const onReady=useCallback(()=>setRendered(true),[]);
+  // The current rail assets have already decoded in the collection loader.
+  const onRailReady=useCallback(()=>{},[]);
+  const onRailError=useCallback(()=>setRenderProblem('Some product photos could not be displayed.'),[]);
+  const onRunwayError=useCallback(()=>setRenderProblem('The runway could not start on this device.'),[]);
+
+  function retryLoading(){
+    if(renderProblem){setRendered(false);setRenderProblem('');setRendererEpoch(epoch=>epoch+1);}
+    else media.retry();
+  }
   const [wipeOpen, setWipeOpen] = useState(false);
   const [wipeColour, setWipeColour] = useState<SilkColour>('espresso');
   const wipeTrigger = useRef<HTMLButtonElement>(null);
@@ -119,7 +87,8 @@ export default function App() {
     motion.wipeColour = wipeColour;
     if (!wipeOpen && restoreWipeFocus.current) {
       restoreWipeFocus.current = false;
-      wipeTrigger.current?.focus({preventScroll: true});
+      const trigger=wipeTrigger.current;
+      (trigger?.isConnected?trigger:stageRef.current)?.focus({preventScroll: true});
     }
     return () => {motion.wipeOpen = false; motion.wipeDragging = false;};
   }, [wipeOpen]);
@@ -130,16 +99,30 @@ export default function App() {
     if (active === SILK_LOOK) wipeArrived.current = true;
     else if (wipeArrived.current) closeWipe();
   }, [active, wipeOpen, closeWipe]);
+  useLayoutEffect(()=>{
+    if(wipeOpen)stageRef.current?.querySelector<HTMLElement>('[data-silk-slider]')?.focus({preventScroll:true});
+  },[wipeOpen]);
+
   useEffect(() => {
     if (!wipeOpen) return;
-    const exit = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
-      event.preventDefault();
-      closeWipe(true);
+    const onWipeKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if(event.key==='Escape') {event.preventDefault();closeWipe(true);return;}
+      if(event.key!=='Tab') return;
+      const controls=Array.from(stageRef.current?.querySelectorAll<HTMLElement>(
+        '.silk-wipe button:not([disabled]), .silk-wipe [tabindex="0"]',
+      ) ?? []).filter(node=>node.getClientRects().length>0);
+      if(!controls.length)return;
+      const index=controls.indexOf(document.activeElement as HTMLElement);
+      if(index<0 || (event.shiftKey?index===0:index===controls.length-1)){
+        event.preventDefault();
+        controls[event.shiftKey?controls.length-1:0].focus({preventScroll:true});
+      }
     };
-    window.addEventListener('keydown', exit);
-    return () => window.removeEventListener('keydown', exit);
+    window.addEventListener('keydown', onWipeKey);
+    return () => window.removeEventListener('keydown', onWipeKey);
   }, [wipeOpen, closeWipe]);
+
 
   const [reviewMode, setReviewMode] = useState(false);
   const [reviewLook, setReviewLook] = useState(0);
@@ -204,7 +187,7 @@ export default function App() {
     if (restoreFocus) fitTrigger.current?.focus({preventScroll: true});
   }, []);
   const toggleWipe = (trigger: HTMLButtonElement) => {
-    if (wipeOpen) {closeWipe(); return;}
+    if (wipeOpen) {closeWipe(true); return;}
     wipeTrigger.current = trigger;
     wipeArrived.current = activeIndex() === SILK_LOOK;
     motion.dragging = false;
@@ -283,13 +266,15 @@ export default function App() {
   };
   const clearStageModes = useCallback(() => {
     setShopLook(null);
+    cancelLookRequest();
+    media.abandon();
     leaveReviews();
     closeWipe();
     closeFit(false);
     motion.dragging = false;
     motion.target = Math.round(motion.target);
     document.documentElement.classList.remove('is-dragging');
-  }, [leaveReviews, closeWipe, closeFit]);
+  }, [leaveReviews, closeWipe, closeFit,media.abandon]);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -420,27 +405,30 @@ export default function App() {
   const look = looks[active];
 
   return (<>
-    <div className={page === 'collection' ? 'flex h-svh flex-col overflow-hidden' : 'flex min-h-svh flex-col'}
-      inert={booting || undefined} aria-busy={booting || undefined} data-storefront-busy={booting || undefined}>
+    <div className={page === 'collection' ? 'flex h-svh flex-col overflow-hidden' : 'flex min-h-svh flex-col'}>
       <SiteHeader page={page} onNavigate={navigate} fitAtelierOpen={fitAtelierOpen} bag={bagCount} bagOpen={bagOpen} onOpenBag={openBag} overviewOpen={overviewOpen} onOverview={openOverview} savedCount={saved.length} savedOpen={savedOpen} onSaved={openSaved} onSearch={()=>{closeFit(false);setUtility('search');}} onProfile={()=>{closeFit(false);setUtility('profile');}} />
 
       {page === 'brands' ? (
         <main aria-label="Digital showroom" className="flex-1 bg-paper">
           <Suspense fallback={null}>
-            <BrandShowroomPage key={`${showroomKey}:${searchSelection}`} initialProductId={route.productId} brand={activeBrand} brands={BRANDS} onBrandChange={id => navigate('brands',id)} onAdd={addShowroom} onReady={onShowroomReady} onError={onShowroomError} />
+            <BrandShowroomPage key={`${activeBrand.id}:${searchSelection}`} initialProductId={route.productId} brand={activeBrand} brands={BRANDS} onBrandChange={id => navigate('brands',id)} onAdd={addShowroom} />
           </Suspense>
         </main>
       ) : page === 'journal' ? (
         <StorefrontJournal onLook={openLook} note={route.id} />
-      ) : collection && !collectionProblem ? <>
+      ) : <>
       {/* Rail on the left, runway on the right (stacked, rail last, on small screens). */}
-      <main data-real-life={reviewMode || undefined} data-silk-wipe={wipeOpen || undefined} className="stage-bg relative flex min-h-0 flex-1 flex-col-reverse md:flex-row">
-        <Rail packshots={collection.packshots} onReady={onRailReady} onError={onRailError} onFit={openFit} onAdd={add} wipeOpen={wipeOpen} wipeColour={wipeColour} onWipe={toggleWipe} reviewMode={reviewMode} collapsed={reviewMode && reviewRailCollapsed}
+      <main data-storefront-busy={opening || undefined}
+        data-real-life={reviewMode || undefined} data-silk-wipe={wipeOpen || undefined} className="stage-bg relative flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+        {media.started && <>
+        <Rail busy={opening} packshots={media.packshots} onReady={onRailReady} onError={onRailError} onFit={openFit} onAdd={add} wipeOpen={wipeOpen} wipeColour={wipeColour} onWipe={toggleWipe} reviewMode={reviewMode} collapsed={reviewMode && reviewRailCollapsed}
           onRailToggle={() => setReviewRailCollapsed(value => !value)} saved={new Set(saved.map(item => item.id))} onSave={toggleSaved} />
 
         <section
           ref={stageRef}
           data-runway
+          inert={opening || undefined}
+          tabIndex={wipeOpen || opening ? -1 : 0}
           data-fit-stage={fitAtelierOpen || undefined}
           data-review-stage={reviewMode || undefined}
           data-wipe-stage={wipeOpen || undefined}
@@ -489,7 +477,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="sr-only" inert={fitAtelierOpen || reviewMode || undefined}>
+          <div className="sr-only" inert={fitAtelierOpen || reviewMode || wipeOpen || undefined}>
             <button type="button" onClick={() => step(-1)}>
               Previous look
             </button>
@@ -531,30 +519,28 @@ export default function App() {
           />}
         </section>
 
-        <Runway stageRef={stageRef} figures={collection.figures} onReady={onReady} onError={onRunwayError} />
+        <Runway key={rendererEpoch} stageRef={stageRef} figures={media.figures} onReady={onReady} onError={onRunwayError} />
+        </>}
+        <StorefrontLoader open={opening || !media.ready || !!media.problem}
+          compact={!opening} loaded={media.progress}
+          label={opening ? (media.progress===4 ? 'Preparing the runway' : 'Loading the collection') : `Loading look ${pad2(media.requested+1)}`}
+          problem={renderProblem || media.problem} onRetry={retryLoading} onBrands={()=>navigate('brands')} />
       </main>
 
       <div aria-hidden className="grain" />
       <Cursor />
-      </> : null}
+      </>}
       <LookbookGrid open={overviewOpen} active={active} onClose={closeOverview} onSelect={openLook} />
       <SavedDrawer open={savedOpen} items={saved} onDismiss={closeSaved} onRemove={removeSaved} onAdd={addSaved} onMoveAll={moveSaved} onShopLook={shopSavedLook} />
-      {page === 'collection' && collection && !booting && <ShopLookDrawer lookIndex={shopLook} packshots={collection.packshots} bagCount={bagCount}
+      {page === 'collection' && media.started && (shopLook === null || media.isReady(shopLook)) && !opening && <ShopLookDrawer lookIndex={shopLook} packshots={media.packshots} bagCount={bagCount}
         onClose={() => setShopLook(null)} onAdd={add} onBag={openBag} />}
       {utility==='search' && <SearchArchive onClose={()=>setUtility(null)} onAdd={add} onJournal={note=>navigate('journal',note)} onBrand={(id,productId)=>{
         setUtility(null);
-        if (productId) {
-          setBrandReady('');
-          setSearchSelection(selection=>selection+1);
-        }
+        if (productId) setSearchSelection(selection=>selection+1);
         navigate('brands',id,productId);
       }} onLook={index=>{setUtility(null);openLook(index);}} />}
       {utility==='profile' && <StorefrontProfile onClose={()=>setUtility(null)} />}
       <BagDrawer open={bagOpen} items={bag} onDismiss={closeBag} onSize={chooseSize} onQuantity={adjustQuantity} onRemove={removePiece} />
     </div>
-    <StorefrontLoader open={booting} section={page === 'brands' ? 'brands' : 'collection'}
-      loaded={downloaded} total={page === 'collection' ? collectionImageCount : 0}
-      problem={page === 'brands' ? brandProblem : page === 'collection' ? collectionProblem : ''}
-      onRetry={retryLoading} />
   </>);
 }

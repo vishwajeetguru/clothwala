@@ -45,9 +45,68 @@ export const wrap = (v: number, n = motion.count) => ((v % n) + n) % n;
 /** The look whose number shows: the nearest whole position. */
 export const activeIndex = () => wrap(Math.round(motion.p));
 
-/** Glide to a position (unbounded, so the queue can loop either way). */
+type LookAvailability = {ready:(i:number)=>boolean;intent:(i:number)=>void};
+let availability: LookAvailability | undefined;
+let waitingTarget: number | undefined;
+
+export function gateLookNavigation(gate: LookAvailability) {
+  availability = gate;
+  return () => {
+    if (availability === gate) {availability=undefined;waitingTarget=undefined;}
+  };
+}
+
+function commitLook(pos:number) {
+  // Do not animate through unloaded looks on a long jump. Adjacent, ready
+  // looks (including 08 → 01) keep the same spring and wrap behavior.
+  if (availability) {
+    const start=Math.round(motion.p), dir=Math.sign(pos-start);
+    if (dir && Math.abs(pos-start)>motion.count) {motion.p=pos;motion.vel=0;}
+    else if (dir) {
+      for (let i=start;i!==pos;i+=dir) {
+        if (!availability.ready(wrap(i))) {motion.p=pos;motion.vel=0;break;}
+      }
+    }
+  }
+  motion.target=pos;
+}
+
+export function releaseLoadedLook() {
+  if (waitingTarget === undefined || !availability?.ready(wrap(waitingTarget))) return;
+  const target=waitingTarget;
+  waitingTarget=undefined;
+  commitLook(target);
+}
+
+export function cancelLookRequest() {waitingTarget=undefined;}
+
+/** Keep dragging inside the real, ready portraits. Request an unloaded look on release only. */
+export function setDragTarget(pos:number) {
+  const here=Math.round(motion.p), next=Math.round(pos), dir=Math.sign(next-here);
+  if (availability && dir) {
+    for (let i=here+dir;dir*(next-i)>=0;i+=dir) {
+      if (!availability.ready(wrap(i))) {
+        motion.target=i-dir*.52;
+        return;
+      }
+    }
+  }
+  motion.target=pos;
+}
+
+/** Keep the current real frame visible if the destination isn't ready. */
 export function goTo(pos: number) {
-  motion.target = Math.round(pos);
+  const target=Math.round(pos);
+  const index=wrap(target);
+  if (availability && !availability.ready(index)) {
+    waitingTarget=target;
+    motion.target=Math.round(motion.p);
+    availability.intent(index);
+    return;
+  }
+  waitingTarget=undefined;
+  commitLook(target);
+  availability?.intent(index);
 }
 export const step = (d: number) => goTo(Math.round(motion.target) + d);
 

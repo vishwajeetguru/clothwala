@@ -164,3 +164,23 @@
   [data-collection-rail] .rail-quick-inner { min-height: 44px; }
   [data-runway]:not([data-fit-stage],[data-review-stage],[data-wipe-stage]) .runway-controls .shop { min-height: 40px; }
 }
+
+/* Scroll only the current look's original cards; the runway stays independent. */
+[data-collection-rail] .rail-scrollport {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-inline: contain;
+}
+[data-collection-rail] .rail-scrollport::-webkit-scrollbar { display: none; }
+[data-collection-rail] .rail-scrollport:focus-visible { outline-offset: -2px; }
+[data-collection-rail] .rail-track > .card { scroll-snap-align: start; }
+@media (min-width: 48rem) {
+  [data-collection-rail] .rail-scrollport {
+    overflow-x: hidden;
+    overflow-y: auto;
+    scroll-snap-type: y proximity;
+    overscroll-behavior-block: contain;
+  }
+}

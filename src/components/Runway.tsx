@@ -1,6 +1,6 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {looks} from '../content';
-import {clamp, easeOutCubic, goTo, goToLook, lerp, motion, onFrame, step, wrap} from '../lib/motion';
+import {clamp, easeOutCubic, goTo, goToLook, lerp, motion, onFrame, setDragTarget, step, wrap} from '../lib/motion';
 import {LAST_SLOT, slot} from '../lib/queue';
 import {mobileReviewFrame} from '../lib/mobile-review-frame';
 import {SILK_LOOK} from '../lib/silk';
@@ -92,10 +92,13 @@ interface Figure {
   photo?: HTMLImageElement;
 }
 
+type Photos = (HTMLImageElement | undefined)[];
+type Hit = {i: number; s: number; x: number; y: number; w: number; h: number};
+
 interface Props {
   /** The stage area (right of the rail); its width sets the queue's spread. */
   stageRef: React.RefObject<HTMLElement | null>;
-  figures: HTMLImageElement[];
+  figures: Photos;
   onReady: () => void;
   onError: () => void;
 }
@@ -104,16 +107,79 @@ export default function Runway({stageRef, figures: photos, onReady, onError}: Pr
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glowRef = useRef<HTMLDivElement>(null);
 
+  const [fallback, setFallback] = useState(false);
+  const callbacks = useRef({onReady, onError});
+  const reportedReady = useRef(false);
+  useEffect(() => {callbacks.current = {onReady, onError};}, [onReady, onError]);
+  useEffect(() => {reportedReady.current = false;}, [photos]);
+
   useEffect(() => {
-    const canvas = canvasRef.current!;
-    const stage = stageRef.current!;
+    const canvas = canvasRef.current!, stage = stageRef.current!, glow = glowRef.current!;
+    let dispose: (() => void) | undefined;
+    let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+    let alive = true;
+    const ready = () => {
+      if (!alive || reportedReady.current) return;
+      reportedReady.current = true;
+      callbacks.current.onReady();
+    };
+    const stop = () => {dispose?.(); dispose = undefined;};
+    const switchToCanvas = () => {
+      if (!alive) return;
+      clearTimeout(restoreTimer);
+      stop();
+      setFallback(true); // React creates a fresh canvas: a WebGL canvas cannot acquire 2D.
+    };
+    const init = () => {
+      if (!alive) return;
+      clearTimeout(restoreTimer);
+      stop();
+      try {
+        const gl = canvas.getContext('webgl2', {antialias: false, premultipliedAlpha: true, alpha: true});
+        if (!gl || gl.isContextLost()) {switchToCanvas(); return;}
+        dispose = webGLRunway(canvas, stage, glow, gl, photos, ready);
+      } catch {
+        switchToCanvas();
+      }
+    };
+    const contextLost = (event: Event) => {
+      event.preventDefault();
+      stop();
+      clearTimeout(restoreTimer);
+      restoreTimer = setTimeout(switchToCanvas, 2500);
+    };
+    if (fallback) {
+      try {
+        dispose = canvasFallback(canvas, stage, glow, photos, ready, () => callbacks.current.onError());
+      } catch {
+        callbacks.current.onError();
+      }
+    } else {
+      canvas.addEventListener('webglcontextlost', contextLost);
+      canvas.addEventListener('webglcontextrestored', init);
+      init();
+    }
+    return () => {
+      alive = false;
+      clearTimeout(restoreTimer);
+      canvas.removeEventListener('webglcontextlost', contextLost);
+      canvas.removeEventListener('webglcontextrestored', init);
+      stop();
+    };
+  }, [stageRef, photos, fallback]);
+
+  return (
+    <>
+      <div ref={glowRef} aria-hidden className="ambient pointer-events-none absolute inset-0 z-0" />
+      <canvas key={fallback ? 'canvas2d' : 'webgl2'} ref={canvasRef} aria-hidden className="pointer-events-none absolute inset-0 z-[1] h-full w-full" />
+    </>
+  );
+}
+
+function webGLRunway(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTMLDivElement, gl: WebGL2RenderingContext, photos: Photos, onReady: () => void) {
     const area = stage.querySelector<HTMLElement>('[data-runway-model-area]') ?? stage;
-    const gl = canvas.getContext('webgl2', {antialias: false, premultipliedAlpha: true, alpha: true});
-    if (!gl) return canvasFallback(canvas, stage, glowRef.current!, photos, onReady, onError);
+    const prog = link(gl, VS, FS);
     canvas.dataset.renderer = 'webgl2';
-    let prog: WebGLProgram;
-    try { prog = link(gl, VS, FS); }
-    catch { onError(); return; }
     const loc = (n: string) => gl.getUniformLocation(prog, n);
     const U = {
       rect: loc('u_rect'), res: loc('u_res'), uv0: loc('u_uv0'), uv1: loc('u_uv1'), mode: loc('u_mode'), blur: loc('u_blur'),
@@ -155,10 +221,14 @@ export default function Runway({stageRef, figures: photos, onReady, onError}: Pr
     const wipeTex = upload(wipeSeed);
     gl.activeTexture(gl.TEXTURE0);
     let uploadedWipe: HTMLImageElement | HTMLCanvasElement | null = null;
-    const figures: Figure[] = photos.map(photo => ({
-      tex: upload(photo), aspect: photo.naturalWidth / photo.naturalHeight, texH: photo.naturalHeight, photo,
-    }));
-    motion.introStarted = true;
+    const figures: (Figure | undefined)[] = []; // stable slots fill as decoded photos arrive
+    const lookup = (i: number) => {
+      const photo = photos[i], cached = figures[i];
+      if (!photo?.naturalWidth || !photo.naturalHeight) return undefined;
+      if (cached?.photo === photo) return cached;
+      if (cached) gl.deleteTexture(cached.tex);
+      return figures[i] = {tex: upload(photo), aspect: photo.naturalWidth / photo.naturalHeight, texH: photo.naturalHeight, photo};
+    };
     let hasPainted = false;
 
     // ---- size ---------------------------------------------------------
@@ -192,7 +262,7 @@ export default function Runway({stageRef, figures: photos, onReady, onError}: Pr
     ro.observe(area);
 
     // ---- draw ---------------------------------------------------------
-    const hits: {i: number; s: number; x: number; y: number; w: number; h: number}[] = [];
+    const hits: Hit[] = [];
     const n = looks.length;
     // The runway loops: each look's slot is its distance ahead of p, wrapped
     // onto [−1.5, n − 1.5). It leaves past the rail at −1.5 and comes back in
@@ -200,10 +270,11 @@ export default function Runway({stageRef, figures: photos, onReady, onError}: Pr
     const slotOf = (i: number, p: number) => wrap(i - p + 1.5, n) - 1.5;
     const order = looks.map((_, i) => i);
 
-    const glow = glowRef.current!;
     const roomColour = makeRoomColourWriter(stage, glow);
 
     const draw = (_dt: number, time: number) => {
+      if (gl.isContextLost()) return;
+      if (photos[wrap(Math.round(motion.p))]?.naturalWidth) motion.introStarted = true;
       if (wipeLayout !== motion.wipeOpen) { wipeLayout = motion.wipeOpen; resize(); }
       const wipeMobile = wipeLayout && fitStage.mobile;
       let publishedWipe = false;
@@ -230,7 +301,8 @@ export default function Runway({stageRef, figures: photos, onReady, onError}: Pr
         const reviewAlpha = reviewOpacity(i);
         if (reviewAlpha < 0.003) continue;
         const sl = slot(s);
-        const f = figures[i];
+        const f = lookup(i);
+        if (!f) continue;
 
         // entrance: each figure fades/focuses in from the back-left, front last
         const it = motion.intro >= 1 ? 1 : easeOutCubic(clamp((motion.intro * 2.1 - 0.15 - Math.max(0, LAST_SLOT - 1 - s) * 0.13) / 1.05));
@@ -320,147 +392,24 @@ export default function Runway({stageRef, figures: photos, onReady, onError}: Pr
       // sits behind the front figure
       glow.style.setProperty('--gx', `${ox + slot(0).x * W + (motion.reduced ? 0 : motion.px * W * 0.012)}px`);
       glow.style.setProperty('--gi', String(motion.intro));
-      if (!hasPainted && sw > 1 && sh > 1 && hits.some(hit => Math.abs(hit.s) <= .5)) {
+      if (!hasPainted && sw > 1 && sh > 1 && hits.some(hit => hit.i === wrap(Math.round(motion.p)))) {
         hasPainted = true;
         onReady();
       }
     };
     const off = onFrame(draw);
 
-    // ---- input --------------------------------------------------------
-    let startX = 0;
-    let startP = 0;
-    let lastX = 0;
-    let lastT = 0;
-    let dragVel = 0;
-    let moved = false;
-    let pointerId = -1;
-    const unit = () => Math.max(260, sw * 0.42);
-    const local = (e: PointerEvent) => {
-      const r = canvas.getBoundingClientRect();
-      return {x: e.clientX - r.left, y: e.clientY - r.top};
-    };
-
-    const down = (e: PointerEvent) => {
-      if (runwayInputBlocked(e.target, fitStage.mobile)) return;
-      if (e.button !== 0 || (e.target as HTMLElement).closest('a,button')) return;
-      pointerId = e.pointerId;
-      stage.setPointerCapture(e.pointerId);
-      startX = lastX = e.clientX;
-      lastT = performance.now();
-      startP = motion.p;
-      motion.target = motion.p;
-      dragVel = 0;
-      moved = false;
-      motion.dragging = true;
-      document.documentElement.classList.add('is-dragging');
-    };
-    const move = (e: PointerEvent) => {
-      if (runwayInputBlocked(e.target, fitStage.mobile)) return;
-      motion.rawPx = (e.clientX / window.innerWidth) * 2 - 1;
-      motion.rawPy = (e.clientY / window.innerHeight) * 2 - 1;
-      if (e.pointerId !== pointerId || !motion.dragging) return;
-      const now = performance.now();
-      const dx = e.clientX - startX;
-      if (Math.abs(dx) > 5) moved = true;
-      const tdt = Math.max(1, now - lastT) / 1000;
-      const inst = (e.clientX - lastX) / unit() / tdt;
-      dragVel = dragVel * 0.75 + inst * 0.25;
-      lastX = e.clientX;
-      lastT = now;
-      // dragging left pulls the queue forward, toward the rail
-      motion.target = startP - dx / unit();
-    };
-    const up = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId) return;
-      pointerId = -1;
-      motion.dragging = false;
-      document.documentElement.classList.remove('is-dragging');
-      if (runwayInputBlocked(e.target, fitStage.mobile)) {
-        if (!stageIsPinned() && !motion.wipeOpen) goTo(motion.p);
-        return;
-      }
-      if (!moved) {
-        const {x, y} = local(e);
-        const hit = [...hits].sort((a, b) => a.s - b.s).find((h) => x > h.x && x < h.x + h.w && y > h.y && y < h.y + h.h);
-        if (hit) {
-          if (Math.round(hit.s) === 0) step(1);
-          else goTo(Math.round(motion.target) + Math.round(hit.s));
-        } else goTo(Math.round(startP));
-        return;
-      }
-      const raw = motion.target;
-      const base = Math.round(startP);
-      if (performance.now() - lastT > 90) dragVel = 0;
-      let proj = raw - clamp(dragVel, -6, 6) * 0.16;
-      if (Math.abs(raw - base) > 0.14) proj += Math.sign(raw - base) * 0.34;
-      goTo(clamp(Math.round(proj), base - 2, base + 2));
-    };
-
-    // wheel / trackpad: one look per gesture
-    let acc = 0;
-    let locked = false;
-    let lastWheel = 0;
-    let lockedAt = 0;
-    const wheel = (e: WheelEvent) => {
-      if (runwayInputBlocked(e.target, fitStage.mobile)) return;
-      const now = performance.now();
-      if (now - lastWheel > 200 || now - lockedAt > 900) locked = false;
-      lastWheel = now;
-      if (locked) return;
-      acc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(acc) > 34) {
-        step(Math.sign(acc));
-        acc = 0;
-        locked = true;
-        lockedAt = now;
-      }
-    };
-    const key = (e: KeyboardEvent) => {
-      if (runwayInputBlocked(e.target, fitStage.mobile)) return;
-      const target = e.target;
-      if (target instanceof HTMLElement &&
-        (target.closest('input,select,textarea,[contenteditable],.rail-quick-size') ||
-          (e.key === ' ' && target.closest('a,button')))) return;
-      if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) step(1);
-      else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) step(-1);
-      else if (e.key === 'Home') goToLook(0);
-      else if (e.key === 'End') goToLook(n - 1);
-      else return;
-      e.preventDefault();
-    };
-
-    stage.addEventListener('pointerdown', down);
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-    window.addEventListener('wheel', wheel, {passive: true});
-    window.addEventListener('keydown', key);
-
+    const cleanInput = runwayInputs(canvas, stage, hits, () => sw);
     return () => {
-      // Never loseContext() here: StrictMode remounts onto the same canvas.
       off();
       ro.disconnect();
-      stage.removeEventListener('pointerdown', down);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      window.removeEventListener('wheel', wheel);
-      window.removeEventListener('keydown', key);
-      figures.forEach((f) => gl.deleteTexture(f.tex));
+      cleanInput();
+      figures.forEach((f) => {if (f) gl.deleteTexture(f.tex);});
       gl.deleteTexture(wipeTex);
       gl.deleteBuffer(buf);
       gl.deleteVertexArray(vao);
       gl.deleteProgram(prog);
     };
-  }, [stageRef, photos, onReady, onError]);
-
-  return (
-    <>
-      <div ref={glowRef} aria-hidden className="ambient pointer-events-none absolute inset-0 z-0" />
-      <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute inset-0 z-[1] h-full w-full" />
-    </>
-  );
 }
 
 function hex(h: string): [number, number, number] {
@@ -499,25 +448,34 @@ function makeRoomColourWriter(stage: HTMLElement, glow: HTMLElement) {
 }
 
 function link(gl: WebGL2RenderingContext, vs: string, fs: string) {
-  const sh = (type: number, src: string) => {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
-    return s;
-  };
-  const p = gl.createProgram()!;
-  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
-  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
-  return p;
+  const program = gl.createProgram();
+  if (!program) throw new Error('WebGL program unavailable');
+  const shaders: WebGLShader[] = [];
+  try {
+    for (const [type, source] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
+      const shader = gl.createShader(type);
+      if (!shader) throw new Error('WebGL shader unavailable');
+      shaders.push(shader);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? 'shader');
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'link');
+    return program;
+  } catch (error) {
+    gl.deleteProgram(program);
+    throw error;
+  } finally {
+    for (const shader of shaders) gl.deleteShader(shader);
+  }
 }
 
 
 // Compatibility path only: preserve the original WebGL renderer wherever available.
 // Draw the same photo queue and motion state at CSS pixel density on 2D-only browsers.
-function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTMLElement, figures: HTMLImageElement[], onReady: () => void, onError: () => void) {
+function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTMLElement, figures: Photos, onReady: () => void, onError: () => void) {
     const ctx = canvas.getContext('2d');
     if (!ctx) { onError(); return; }
     canvas.dataset.renderer = 'canvas2d';
@@ -539,17 +497,17 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
     const ro = new ResizeObserver(resize);
     ro.observe(area);
     const n = looks.length;
-    const hits: {i: number; s: number; x: number; y: number; w: number; h: number}[] = [];
+    const hits: Hit[] = [];
     const order = looks.map((_,i) => i);
     const roomColour = makeRoomColourWriter(stage, glow);
     const slotOf = (i: number, p: number) => wrap(i - p + 1.5, n) - 1.5;
-    motion.introStarted = true;
     let hasPainted = false;
 
     let lastDraw = -1;
     const off = onFrame((_dt, time) => {
       if (time - lastDraw < 1 / 36) return;
       lastDraw = time;
+      if (figures[wrap(Math.round(motion.p))]?.naturalWidth) motion.introStarted = true;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       if (wipeLayout !== motion.wipeOpen) { wipeLayout = motion.wipeOpen; resize(); }
       const wipeMobile = wipeLayout && fitStage.mobile;
@@ -566,6 +524,7 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
         const reviewAlpha = reviewOpacity(i);
         if (reviewAlpha < 0.003) continue;
         const sl = slot(s), f = figures[i];
+        if (!f) continue;
         const it = motion.intro >= 1 ? 1 : easeOutCubic(clamp((motion.intro * 2.1 - 0.15 - Math.max(0, LAST_SLOT - 1 - s) * 0.13) / 1.05));
         if (it <= 0 || sl.alpha < 0.003) continue;
         const fw = f.naturalWidth, fh = f.naturalHeight;
@@ -646,34 +605,47 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
       roomColour(p);
       glow.style.setProperty('--gx',`${ox+slot(0).x*W+(motion.reduced?0:motion.px*W*0.012)}px`);
       glow.style.setProperty('--gi',String(motion.intro));
-      if (!hasPainted && sw > 1 && sh > 1 && hits.some(hit => Math.abs(hit.s) <= .5)) {
+      if (!hasPainted && sw > 1 && sh > 1 && hits.some(hit => hit.i === wrap(Math.round(motion.p)))) {
         hasPainted = true;
         onReady();
       }
     });
 
+    const cleanInput = runwayInputs(canvas, stage, hits, () => sw);
+    return () => {
+      off();
+      ro.disconnect();
+      cleanInput();
+    };
+}
+
+function runwayInputs(canvas: HTMLCanvasElement, stage: HTMLElement, hits: Hit[], stageWidth: () => number) {
     // ---- input --------------------------------------------------------
     let startX = 0;
     let startP = 0;
+    let rawDragTarget = 0;
     let lastX = 0;
     let lastT = 0;
     let dragVel = 0;
     let moved = false;
     let pointerId = -1;
-    const unit = () => Math.max(260, sw * 0.42);
+    const unit = () => Math.max(260, stageWidth() * 0.42);
     const local = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       return {x: e.clientX - r.left, y: e.clientY - r.top};
     };
 
     const down = (e: PointerEvent) => {
-      if (runwayInputBlocked(e.target, fitStage.mobile)) return;
-      if (e.button !== 0 || (e.target as HTMLElement).closest('a,button')) return;
-      pointerId = e.pointerId;
+      if (runwayInputBlocked(e.target)) return;
+      if (!e.isPrimary || e.defaultPrevented || e.button !== 0 || pointerId !== -1 ||
+          (e.target instanceof Element && e.target.closest('a,button,input,select,textarea,[contenteditable]'))) return;
       stage.setPointerCapture(e.pointerId);
+      pointerId = e.pointerId;
+      stage.focus({preventScroll: true});
       startX = lastX = e.clientX;
       lastT = performance.now();
       startP = motion.p;
+      rawDragTarget = startP;
       motion.target = motion.p;
       dragVel = 0;
       moved = false;
@@ -681,7 +653,7 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
       document.documentElement.classList.add('is-dragging');
     };
     const move = (e: PointerEvent) => {
-      if (runwayInputBlocked(e.target, fitStage.mobile)) return;
+      if (runwayInputBlocked(e.target)) return;
       motion.rawPx = (e.clientX / window.innerWidth) * 2 - 1;
       motion.rawPy = (e.clientY / window.innerHeight) * 2 - 1;
       if (e.pointerId !== pointerId || !motion.dragging) return;
@@ -694,15 +666,28 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
       lastX = e.clientX;
       lastT = now;
       // dragging left pulls the queue forward, toward the rail
-      motion.target = startP - dx / unit();
+      rawDragTarget = startP - dx / unit();
+      setDragTarget(rawDragTarget);
     };
-    const up = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId) return;
+    const release = () => {
+      const id = pointerId;
       pointerId = -1;
       motion.dragging = false;
       document.documentElement.classList.remove('is-dragging');
-      if (runwayInputBlocked(e.target, fitStage.mobile)) {
-        if (!stageIsPinned() && !motion.wipeOpen) goTo(motion.p);
+      if (id !== -1 && stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
+    };
+    const cancel = (event?: Event) => {
+      if (pointerId === -1 || (event instanceof PointerEvent && event.pointerId !== pointerId)) return;
+      const shouldReset = motion.dragging && !stageIsPinned() && !motion.wipeOpen;
+      release();
+      if (shouldReset) goTo(Math.round(startP));
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      if (e.defaultPrevented || !motion.dragging) {cancel(e); return;}
+      release();
+      if (runwayInputBlocked(e.target)) {
+        if (!stageIsPinned() && !motion.wipeOpen) goTo(Math.round(startP));
         return;
       }
       if (!moved) {
@@ -714,7 +699,7 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
         } else goTo(Math.round(startP));
         return;
       }
-      const raw = motion.target;
+      const raw = rawDragTarget;
       const base = Math.round(startP);
       if (performance.now() - lastT > 90) dragVel = 0;
       let proj = raw - clamp(dragVel, -6, 6) * 0.16;
@@ -728,12 +713,17 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
     let lastWheel = 0;
     let lockedAt = 0;
     const wheel = (e: WheelEvent) => {
-      if (runwayInputBlocked(e.target, fitStage.mobile)) return;
+      if (runwayInputBlocked(e.target) || e.defaultPrevented || hasModifier(e) || motion.dragging) return;
+      if (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable]')) return;
+      const mode = e.deltaMode;
+      const scale = mode === 1 ? 16 : mode === 2 ? Math.max(1, stage.clientHeight) : 1;
+      const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * scale;
+      if (!delta) return;
       const now = performance.now();
-      if (now - lastWheel > 200 || now - lockedAt > 900) locked = false;
+      if (now - lastWheel > 200 || (locked && now - lockedAt > 900)) {locked = false; acc = 0;}
       lastWheel = now;
       if (locked) return;
-      acc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      acc += delta;
       if (Math.abs(acc) > 34) {
         step(Math.sign(acc));
         acc = 0;
@@ -742,15 +732,11 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
       }
     };
     const key = (e: KeyboardEvent) => {
-      if (runwayInputBlocked(e.target, fitStage.mobile)) return;
-      const target = e.target;
-      if (target instanceof HTMLElement &&
-        (target.closest('input,select,textarea,[contenteditable],.rail-quick-size') ||
-          (e.key === ' ' && target.closest('a,button')))) return;
+      if (e.target !== stage || runwayInputBlocked(e.target) || e.defaultPrevented || hasModifier(e) || motion.dragging) return;
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) step(1);
       else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) step(-1);
       else if (e.key === 'Home') goToLook(0);
-      else if (e.key === 'End') goToLook(n - 1);
+      else if (e.key === 'End') goToLook(looks.length - 1);
       else return;
       e.preventDefault();
     };
@@ -758,19 +744,22 @@ function canvasFallback(canvas: HTMLCanvasElement, stage: HTMLElement, glow: HTM
     stage.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-    window.addEventListener('wheel', wheel, {passive: true});
-    window.addEventListener('keydown', key);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', cancel);
+    stage.addEventListener('lostpointercapture', cancel);
+    stage.addEventListener('wheel', wheel, {passive: true});
+    stage.addEventListener('keydown', key);
 
     return () => {
-      off();
-      ro.disconnect();
+      cancel();
       stage.removeEventListener('pointerdown', down);
+      stage.removeEventListener('lostpointercapture', cancel);
+      stage.removeEventListener('wheel', wheel);
+      stage.removeEventListener('keydown', key);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      window.removeEventListener('wheel', wheel);
-      window.removeEventListener('keydown', key);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', cancel);
     };
 }
 
@@ -811,10 +800,14 @@ function writeWipeBox(stage: HTMLElement, frame: StageBox, x: number, y: number,
   stage.style.setProperty('--wipe-frame-ready', String(clamp(1 - Math.abs(s) * 6) * intro));
 }
 
-function runwayInputBlocked(target: EventTarget | null, mobile: boolean) {
+function hasModifier(event: KeyboardEvent | WheelEvent) {
+  return event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
+}
+
+function runwayInputBlocked(target: EventTarget | null) {
   return overlayHasInput() ||
     motion.wipeDragging ||
-    (motion.wipeOpen && mobile) ||
+    motion.wipeOpen ||
     (target instanceof Element && target.closest('[data-silk-input]') !== null);
 }
 

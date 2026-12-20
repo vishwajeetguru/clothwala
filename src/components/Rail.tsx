@@ -1,24 +1,13 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {looks, price, type Product, type ProductKind} from '../content';
 import {useActiveIndex} from '../hooks/useActiveIndex';
 import {mediaManifest} from '../lib/assets';
-import {motion, onFrame, wrap} from '../lib/motion';
 import {quickSizesFor} from '../lib/bag';
 import {hasFitGuide} from '../lib/fit';
 import {SILK_ID, silkLabel, type SilkColour} from '../lib/silk';
 import './collection-proportions.css';
 
-// The product rail. One long strip of every look's three pieces; its offset
-// is tied to the runway's position, so dragging the queue scrolls the rail
-// in lockstep (vertical on desktop, horizontal on small screens). Each
-// packshot drifts slightly against its card for depth.
-//
-// The runway loops, so the strip is rendered twice and offset by
-// wrap(p): at the seam, look 08 → 01 in copy one shows exactly the cards that
-// copy two shows at the start, so the jump back is invisible.
-
-const PER_LOOK = 3;
-
+// The runway owns look selection; the rail owns scrolling among that look's pieces.
 interface Props {
   onAdd: (id: string, size: string) => boolean;
   saved: ReadonlySet<string>;
@@ -31,14 +20,14 @@ interface Props {
   wipeColour: SilkColour;
   onWipe: (trigger: HTMLButtonElement) => void;
   packshots: Record<string,string>;
+  busy?: boolean;
   onReady: () => void;
   onError: () => void;
 }
 
-export default function Rail({onAdd, saved, onSave, onFit, reviewMode, collapsed, onRailToggle, wipeOpen, wipeColour, onWipe, packshots, onReady, onError}: Props) {
+export default function Rail({onAdd, saved, onSave, onFit, reviewMode, collapsed, onRailToggle, wipeOpen, wipeColour, onWipe, packshots, busy, onReady, onError}: Props) {
   const viewRef = useRef<HTMLDivElement>(null);
   const compactToggle = useRef<HTMLButtonElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
   const active = useActiveIndex();
   const shots = mediaManifest.products;
   const [pulse, setPulse] = useState(0);
@@ -78,81 +67,82 @@ export default function Rail({onAdd, saved, onSave, onFit, reviewMode, collapsed
     return () => window.removeEventListener('shop-look', onShop);
   }, []);
 
+  const activeShots = shots[String(active + 1).padStart(2, '0')];
+  const src0 = activeShots?.[0] && packshots[activeShots[0].src];
+  const src1 = activeShots?.[1] && packshots[activeShots[1].src];
+  const src2 = activeShots?.[2] && packshots[activeShots[2].src];
+
   useEffect(() => {
+    if (!src0 || !src1 || !src2) return;
     let alive = true;
     const nodes = Array.from(viewRef.current?.querySelectorAll('img') ?? []);
-    void Promise.all(nodes.map(image => image.decode())).then(() => {
+    if (nodes.length !== 3) return;
+    void Promise.all(nodes.map(image => image.decode().then(() => {
+      if (!image.naturalWidth || !image.naturalHeight) throw new Error('Empty rail image');
+    }))).then(() => {
       if (alive) onReady();
-    },() => {
+    }, () => {
       if (alive) onError();
     });
     return () => {alive = false;};
-  },[packshots,onReady,onError]);
+  }, [active,src0,src1,src2,onReady,onError]);
+
+  useLayoutEffect(() => {
+    viewRef.current?.scrollTo({top:0,left:0,behavior:'instant'});
+  }, [active]);
 
   useEffect(() => {
-    const view = viewRef.current!;
-    const track = trackRef.current!;
-    const mq = window.matchMedia('(min-width: 48rem)');
-    let cards: HTMLElement[] = [];
-    let imgs: HTMLElement[] = [];
-    let size = 1;
-    let span = 1;
-    let vertical = mq.matches;
-    const measure = () => {
-      vertical = mq.matches;
-      cards = Array.from(track.children) as HTMLElement[];
-      imgs = cards.map((c) => c.querySelector('[data-shot]') as HTMLElement);
-      size = cards[0] ? (vertical ? cards[0].offsetHeight : cards[0].offsetWidth) : 1;
-      span = vertical ? view.clientHeight : view.clientWidth;
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(view);
-    mq.addEventListener('change', measure);
-
-    const off = onFrame(() => {
-      const offset = wrap(motion.p) * PER_LOOK * size;
-      track.style.transform = vertical ? `translate3d(0,${-offset}px,0)` : `translate3d(${-offset}px,0,0)`;
-      for (let k = 0; k < cards.length; k++) {
-        const c = k * size + size / 2 - offset; // card centre inside the view
-        const d = (c - span / 2) / span;
-        if (Math.abs(d) > 1.4 || !imgs[k]) continue;
-        const shift = -d * size * 0.09;
-        imgs[k].style.transform = vertical ? `translate3d(0,${shift}px,0)` : `translate3d(${shift}px,0,0)`;
+    const view = viewRef.current;
+    if (!view) return;
+    const wheel = (event: WheelEvent) => {
+      // A vertical wheel can scroll the horizontal rack on phones. Leave
+      // native trackpad scroll and browser zoom gestures untouched.
+      if (view.scrollWidth > view.clientWidth && !event.deltaX && event.deltaY && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        event.preventDefault();
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.clientWidth : 1;
+        view.scrollLeft += event.deltaY * unit;
       }
-    });
-    return () => {
-      off();
-      ro.disconnect();
-      mq.removeEventListener('change', measure);
     };
+    view.addEventListener('wheel',wheel,{passive:false});
+    return () => view.removeEventListener('wheel',wheel);
   }, []);
 
   return (
     <aside
       aria-label={`Pieces in look ${active + 1}`}
       data-collection-rail
+      inert={busy || undefined}
       data-collapsed-review-rail={collapsed || undefined}
       className="rail relative z-[3] shrink-0 overflow-hidden bg-card"
     >
       <div ref={viewRef} id="runway-full-product-rail" inert={collapsed || undefined}
-        aria-hidden={collapsed || undefined} className="h-full w-full overflow-hidden">
-        <div ref={trackRef} className="rail-track flex will-change-transform">
-          {[0, 1].flatMap((copy) =>
-            looks.flatMap((look, li) =>
-              look.products.map((prod, pi) => {
-                const id = `${li}-${pi}`;
-                const shot = shots[String(li + 1).padStart(2, '0')]?.[pi];
+        aria-hidden={collapsed || undefined} className="rail-scrollport h-full w-full"
+        tabIndex={collapsed ? undefined : 0} aria-label="Scroll through the pieces"
+        onKeyDown={event => {
+          if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown',' '].includes(event.key)) event.stopPropagation();
+        }}
+        onFocus={event => {
+          const item = event.target.closest<HTMLElement>('.card');
+          const view = event.currentTarget;
+          if (!item) return;
+          const target = event.target.getBoundingClientRect();
+          const port = view.getBoundingClientRect();
+          const itemRect = item.getBoundingClientRect();
+          if (target.left < port.left || target.right > port.right) view.scrollLeft += itemRect.left - port.left;
+          if (target.top < port.top) view.scrollTop -= port.top - target.top;
+          else if (target.bottom > port.bottom) view.scrollTop += target.bottom - port.bottom;
+        }}>
+        <div className="rail-track flex">
+          {looks[active].products.map((prod, pi) => {
+                const id = `${active}-${pi}`;
+                const shot = activeShots?.[pi];
                 return (
                   <Card
-                    key={`${copy}-${id}`}
-                    echo={copy === 1}
+                    key={id}
                     product={prod}
                     shot={shot ? packshots[shot.src] : undefined}
-                    active={li === active}
-                    pulse={li === active ? pulse : 0}
+                    pulse={pulse}
                     cardId={id}
-                    copy={copy}
                     expanded={expandedCardId === id}
                     feedback={feedback?.id === id ? feedback.text : ''}
                     onToggle={() => {
@@ -171,9 +161,7 @@ export default function Rail({onAdd, saved, onSave, onFit, reviewMode, collapsed
                     index={pi}
                   />
                 );
-              }),
-            ),
-          )}
+              })}
         </div>
       </div>
       {reviewMode && <div className="review-product-strip" data-collapsed={collapsed}>
@@ -199,13 +187,10 @@ export default function Rail({onAdd, saved, onSave, onFit, reviewMode, collapsed
 }
 
 function Card({
-  echo,
   product,
   shot,
-  active,
   pulse,
   cardId,
-  copy,
   expanded,
   feedback,
   onToggle,
@@ -219,14 +204,10 @@ function Card({
   onLike,
   index,
 }: {
-  /** The second copy of the strip: visual only, hidden from assistive tech. */
-  echo: boolean;
   product: Product;
   shot?: string;
-  active: boolean;
   pulse: number;
   cardId: string;
-  copy: number;
   expanded: boolean;
   feedback: string;
   onToggle: () => void;
@@ -241,7 +222,7 @@ function Card({
   index: number;
 }) {
   const opener = useRef<HTMLButtonElement>(null);
-  const panelId = `quick-size-${copy}-${cardId}`;
+  const panelId = `quick-size-${cardId}`;
   const cancel = () => {
     onCancel();
     opener.current?.focus({preventScroll:true});
@@ -249,9 +230,7 @@ function Card({
 
   return (
     <article
-      aria-hidden={echo || undefined}
-      inert={echo || undefined}
-      data-active={active || undefined}
+      data-active
       data-quick-card={cardId}
       data-size-expanded={expanded || undefined}
       onKeyDown={e => {

@@ -1,5 +1,5 @@
 import {publicAsset} from '../lib/public-asset';
-import {useId, useRef, useState, type CSSProperties} from 'react';
+import {useId, useRef, useState, useSyncExternalStore, type CSSProperties} from 'react';
 import {price} from '../content';
 import type {Brand, ShowroomProduct} from '../lib/brands';
 import './studio-showroom-banner.css';
@@ -22,8 +22,21 @@ const pins = [
 const photoPage = 'https://www.pexels.com/photo/clothes-hanging-on-a-boutique-5418897/';
 const cropOffset = (y: number, top: number, span: number, ratio: number) => `${((y - top) / span - .5) * 100 / ratio}cqw`;
 
+const studioFormat = '(width < 48rem)';
+const widePhoto = {src: publicAsset('media/showroom/studio-interior-wide.webp'), layout: 'wide'} as const;
+const phonePhoto = {src: publicAsset('media/showroom/studio-interior-phone.webp'), layout: 'phone'} as const;
+const watchFormat = (notify: () => void) => {
+  const query = window.matchMedia(studioFormat);
+  query.addEventListener('change', notify);
+  return () => query.removeEventListener('change', notify);
+};
+const isPhone = () => window.matchMedia(studioFormat).matches;
+
 export default function StudioShowroomBanner({brand, onOpen, onQuickAdd}: Props) {
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const phone = useSyncExternalStore(watchFormat, isPhone, () => false);
+  const [photoFailures, setPhotoFailures] = useState<ReadonlySet<string>>(() => new Set());
+  const photo = (phone ? [phonePhoto, widePhoto] : [widePhoto]).find(candidate => !photoFailures.has(candidate.src));
   const selectionId = useId();
   const activeTrigger = useRef<HTMLButtonElement | null>(null);
   const selected = brand.products.find(item => item.id === `brand:${brand.id}:${activeKey}`);
@@ -35,12 +48,12 @@ export default function StudioShowroomBanner({brand, onOpen, onQuickAdd}: Props)
   return (
     <figure className="studio-photo" aria-label="Photographic showroom with shoppable collection links"
       onKeyDown={event => {if (event.key === 'Escape' && activeKey) {event.preventDefault();closeSelection();}}}>
-      <div className="studio-photo-frame">
-        <picture>
-          <source media="(width < 48rem)" srcSet={publicAsset('media/showroom/studio-interior-phone.webp')} />
-          <img className="studio-photo-image" src={publicAsset('media/showroom/studio-interior-wide.webp')} alt="Sunlit fashion boutique with tall wood-framed windows, garment rails, folded layers and a pale stone fireplace."
-            width={1900} height={532} decoding="async" fetchPriority="high" />
-        </picture>
+      <div className="studio-photo-frame" data-photo-layout={photo?.layout ?? (phone ? 'phone' : 'wide')}>
+        {photo ? <img key={photo.src} className="studio-photo-image" src={photo.src}
+          alt="Sunlit fashion boutique with tall wood-framed windows, garment rails, folded layers and a pale stone fireplace."
+          decoding="async" fetchPriority="high"
+          onError={() => setPhotoFailures(failed => new Set([...failed, photo.src]))} />
+          : <div className="studio-photo-fallback">Showroom photo unavailable. You can still explore the pieces below.</div>}
         <div className="studio-photo-targets">
           {pins.map(({key,x,y}) => {
             const product = brand.products.find(item => item.id === `brand:${brand.id}:${key}`);
@@ -63,7 +76,7 @@ export default function StudioShowroomBanner({brand, onOpen, onQuickAdd}: Props)
           })}
         </div>
         <div className="studio-photo-caption">
-          <a href={photoPage} target="_blank" rel="noreferrer" aria-label="Reference interior photo by Arina Krasnikova on Pexels (opens in a new tab)">Reference interior · Arina Krasnikova</a>
+          {photo && <a href={photoPage} target="_blank" rel="noreferrer" aria-label="Reference interior photo by Arina Krasnikova on Pexels (opens in a new tab)">Reference interior · Arina Krasnikova</a>}
           <span>Tap hotspots to explore the showroom <span aria-hidden="true">·</span> {brand.bestsellers} curated bestsellers</span>
         </div>
       </div>

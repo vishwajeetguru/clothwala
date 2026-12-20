@@ -1,5 +1,5 @@
 import {publicAsset} from '../lib/public-asset';
-import {useEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
+import {useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {price as formatPrice} from '../content';
 import type {Brand, ShowroomProduct} from '../lib/brands';
 import EditorialDropdown from './EditorialDropdown';
@@ -12,8 +12,6 @@ interface Props {
   onBrandChange: (id: string) => void;
   onAdd: (product: ShowroomProduct, size: string) => boolean;
   initialProductId?: string;
-  onReady?: () => void;
-  onError?: () => void;
 }
 
 const BATCH = 4;
@@ -32,12 +30,12 @@ function getFollows(): string[] {
   }
 }
 
-export default function BrandShowroomPage({brand, brands, onBrandChange, onAdd, initialProductId, onReady, onError}: Props) {
+export default function BrandShowroomPage({brand, brands, onBrandChange, onAdd, initialProductId}: Props) {
   // Key the interior so scrolling, filters and open quick views don't carry to another house.
-  return <Showroom key={brand.id} {...{brand, brands, onBrandChange, onAdd, initialProductId, onReady, onError}} />;
+  return <Showroom key={brand.id} {...{brand, brands, onBrandChange, onAdd, initialProductId}} />;
 }
 
-function Showroom({brand, brands, onBrandChange, onAdd, initialProductId, onReady, onError}: Props) {
+function Showroom({brand, brands, onBrandChange, onAdd, initialProductId}: Props) {
   const [category, setCategory] = useState('all');
   const [sizeFilter, setSizeFilter] = useState('all');
   const [maxPrice, setMaxPrice] = useState('all');
@@ -48,8 +46,6 @@ function Showroom({brand, brands, onBrandChange, onAdd, initialProductId, onRead
   const [quick, setQuick] = useState<ShowroomProduct | null>(null);
   const [size, setSize] = useState('');
   const [problem, setProblem] = useState('');
-  const [mediaReady, setMediaReady] = useState(false);
-  const showroom = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const dialogClose = useRef<HTMLButtonElement>(null);
   const productGrid = useRef<HTMLDivElement>(null);
@@ -77,30 +73,14 @@ function Showroom({brand, brands, onBrandChange, onAdd, initialProductId, onRead
 
   const products = filtered.slice(0, visible);
 
-  // Eagerly decode only the images in the first showroom viewport, not the whole catalog.
   useEffect(() => {
-    let alive = true;
-    const images = Array.from(showroom.current?.querySelectorAll('img') ?? []);
-    const timeout = window.setTimeout(() => {if (alive) {alive = false;onError?.();}},45_000);
-    for (const image of images) image.loading = 'eager';
-    void Promise.allSettled(images.map(image => image.decode())).then(results => {
-      if (!alive) return;
-      window.clearTimeout(timeout);
-      const hero = images.findIndex(image => image.classList.contains('studio-photo-image'));
-      if (hero >= 0 && results[hero].status === 'rejected') onError?.();
-      else { setMediaReady(true); onReady?.(); }
-    });
-    return () => {alive = false;window.clearTimeout(timeout);};
-  },[onReady,onError]);
-
-  useEffect(() => {
-    if (!mediaReady || !initialProductId) return;
+    if (!initialProductId) return;
     const requested = brand.products.find(item => item.id === initialProductId);
     if (!requested) return;
     setQuick(requested);
     setProblem('');
     setSize(requested.sizes.length === 1 ? requested.sizes[0] : '');
-  }, [brand, initialProductId, mediaReady]);
+  }, [brand, initialProductId]);
 
   useEffect(() => {
     if (quick && dialog.current && !dialog.current.open) {
@@ -143,12 +123,12 @@ function Showroom({brand, brands, onBrandChange, onAdd, initialProductId, onRead
   }
 
   return (
-    <div ref={showroom} className={`brand-showroom${studio ? ' studio-showroom' : ''}`} data-brand-showroom="" data-showroom-theme={brand.showroomTheme}>
+    <div className={`brand-showroom${studio ? ' studio-showroom' : ''}`} data-brand-showroom="" data-showroom-theme={brand.showroomTheme}>
       <div className="showroom-inner">
         <section className="brand-intro" aria-labelledby="showroom-title">
           <div className="brand-intro-main studio-brandline">
             <div className="brand-intro-crest studio-crest" aria-hidden="true">
-              {brand.logoImage ? <img src={brand.logoImage} alt="" /> : brand.monogramLogo}
+              {brand.logoImage ? <AssetImage key={brand.logoImage} candidates={[brand.logoImage]} fallback={brand.monogramLogo} /> : brand.monogramLogo}
             </div>
             <div className="brand-intro-name studio-brand-type">
               <p className="brand-intro-kicker">Digital showroom</p>
@@ -312,12 +292,18 @@ function ProductCard({product, number, brandName, onOpen, onAdd}: {product: Show
 }
 
 function ProductImage({product, editorial}: {product: ShowroomProduct; editorial?: boolean}) {
-  const [failed, setFailed] = useState('');
-  // The primary look piece is actually worn in this image; do not imply this for other pieces.
+  // Editorial photo first, then catalogue packshot; never retry an exhausted candidate.
   const primary = editorial && /\/p-(0[1-8])-1\.webp$/.exec(product.image);
   const model = (editorial && product.modelImage) || (primary ? publicAsset(`media/looks/look-${primary[1]}.webp`) : '');
-  const image = model && failed !== model ? model : product.image;
-  return image && failed !== image
-    ? <img src={image} alt="" loading="lazy" decoding="async" onError={() => setFailed(image)} />
-    : <span className="showroom-photo-unavailable">Photo unavailable</span>;
+  const candidates = [...new Set([model, product.image].filter(Boolean))];
+  return <AssetImage key={JSON.stringify(candidates)} candidates={candidates}
+    fallback={<span className="showroom-photo-unavailable">Photo unavailable</span>} />;
+}
+
+function AssetImage({candidates, fallback}: {candidates: readonly string[]; fallback: ReactNode}) {
+  const [attempt, setAttempt] = useState(0);
+  const image = candidates[attempt];
+  if (!image) return fallback;
+  return <img key={image} src={image} alt="" loading="lazy" decoding="async"
+    onError={() => setAttempt(current => current === attempt ? current + 1 : current)} />;
 }

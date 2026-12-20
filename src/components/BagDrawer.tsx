@@ -8,12 +8,13 @@ interface Props {
   open: boolean;
   items: BagItem[];
   onDismiss: () => void;
+  onCheckout: () => void;
   onSize: (id: string, size: string) => boolean;
   onQuantity: (id: string, delta: -1 | 1) => void;
   onRemove: (id: string) => void;
 }
 
-export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, onRemove}: Props) {
+export default function BagDrawer({open, items, onDismiss, onCheckout, onSize, onQuantity, onRemove}: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -231,8 +232,9 @@ export default function BagDrawer({open, items, onDismiss, onSize, onQuantity, o
         <footer className="bag-footer">
           {sizeNotice && <p role="status">{sizeNotice}</p>}
           <div className="bag-subtotal"><span className="font-wide uppercase">Subtotal</span><output className="font-sans" aria-live="polite">{price(bagSubtotal(items))}</output></div>
-          <p className="font-serif italic bag-meta">Shopping preview only. No orders or payments.</p>
-          <button type="button" className="bag-continue font-wide uppercase" onClick={onDismiss}>Continue browsing</button>
+          <p className="font-serif italic bag-meta">Demo checkout. No real payments.</p>
+          {items.length > 0 ? <button type="button" className="bag-continue bag-checkout font-wide uppercase" onClick={onCheckout}>Proceed to checkout <span aria-hidden="true">→</span></button>
+            : <button type="button" className="bag-continue font-wide uppercase" onClick={onDismiss}>Continue browsing</button>}
         </footer>
         {/* Outside the scrolling body, but inside the dialog's top layer and focus trap. */}
         {openItem && openProduct && <div ref={menuRef} id={listboxId} className="bag-size-menu"

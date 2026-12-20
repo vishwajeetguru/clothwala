@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {journalEntries} from '../lib/journal';
+import {addressKey} from '../lib/checkout';
 import {pad2} from '../content';
 import './storefront-utilities.css';
 
@@ -37,7 +38,7 @@ export function StorefrontProfile({onClose}:{onClose:()=>void}) {
   const [name,setName] = useState(initial);
   const [message,setMessage] = useState(initial ? 'A profile is saved on this browser.' : '');
   return <UtilityDialog onClose={onClose}>
-    <p>This is a browser-only profile, not an online account. Your bag and saved pieces stay on this browser; they do not sync to other devices.</p>
+    <p>This is a browser-only profile, not an online account. Your bag and saved pieces stay on this browser; they do not sync to other devices. Clearing your profile also removes any example checkout address saved here.</p>
     <form onSubmit={event=>{
       event.preventDefault();
       const clean = name.trim();
@@ -51,7 +52,7 @@ export function StorefrontProfile({onClose}:{onClose:()=>void}) {
       <div className="utility-actions">
         <button type="submit">Save profile</button>
         <button type="button" onClick={()=>{
-          try{localStorage.removeItem(profileKey);setName('');setMessage('Profile removed. Your bag and saved items were kept.');}
+          try{localStorage.removeItem(profileKey);localStorage.removeItem(addressKey);setName('');setMessage('Profile removed. Your bag and saved items were kept.');}
           catch{setMessage('This browser has blocked local storage.');}
         }}>Clear profile</button>
       </div>

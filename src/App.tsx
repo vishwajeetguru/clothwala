@@ -30,10 +30,11 @@ import {useCollectionMedia} from './hooks/useCollectionMedia';
 import {useReducedMotion} from './hooks/useReducedMotion';
 import {activeIndex, cancelLookRequest, goToLook, motion} from './lib/motion';
 
+const Checkout = lazy(() => import('./components/Checkout'));
 const BrandShowroomPage = lazy(() => import('./components/BrandShowroomPage'));
-function routeFromHash(): {page: SitePage; id?: string; productId?: string} {
+function routeFromHash(): {page: SitePage | 'checkout'; id?: string; productId?: string} {
   const [page, id, productId] = window.location.hash.slice(1).split('/');
-  return {page: page === 'brands' || page === 'journal' ? page : 'collection', id, productId};
+  return {page: page === 'brands' || page === 'journal' || page === 'checkout' ? page : 'collection', id, productId};
 }
 
 const d = (s: number) => ({'--d': `${s}s`}) as React.CSSProperties;
@@ -244,6 +245,7 @@ export default function App() {
 
   const [bag, setBag] = useState<BagItem[]>(restoreBag);
   const [bagOpen, setBagOpen] = useState(false);
+  const checkoutOrigin = useRef('#collection');
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [saved, setSaved] = useState<SavedItem[]>(restoreSaved);
   const [shopLook, setShopLook] = useState<number | null>(null);
@@ -403,6 +405,25 @@ export default function App() {
   };
 
   const look = looks[active];
+  const openCheckout = () => {
+    if (!bag.length) return;
+    checkoutOrigin.current = window.location.hash || '#collection';
+    setBagOpen(false);
+    setSavedOpen(false);
+    setOverviewOpen(false);
+    setUtility(null);
+    clearStageModes();
+    window.history.pushState(null, '', '#checkout');
+    setRoute(routeFromHash());
+  };
+  const returnToBag = () => {
+    window.history.replaceState(null, '', checkoutOrigin.current);
+    setRoute(routeFromHash());
+    setBagOpen(true);
+  };
+  if (page === 'checkout') return <Suspense fallback={<main className="p-6" role="status">Opening checkout…</main>}>
+    <Checkout bag={bag} onBackToBag={returnToBag} onBrowse={()=>navigate('collection')} onComplete={()=>setBag([])}/>
+  </Suspense>;
 
   return (<>
     <div className={page === 'collection' ? 'flex h-svh flex-col overflow-hidden' : 'flex min-h-svh flex-col'}>
@@ -534,7 +555,7 @@ export default function App() {
         navigate('brands',id,productId);
       }} onLook={index=>{setUtility(null);openLook(index);}} />}
       {utility==='profile' && <StorefrontProfile onClose={()=>setUtility(null)} />}
-      <BagDrawer open={bagOpen} items={bag} onDismiss={closeBag} onSize={chooseSize} onQuantity={adjustQuantity} onRemove={removePiece} />
+      <BagDrawer open={bagOpen} items={bag} onDismiss={closeBag} onSize={chooseSize} onQuantity={adjustQuantity} onRemove={removePiece} onCheckout={openCheckout} />
     </div>
   </>);
 }

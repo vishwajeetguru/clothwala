@@ -724,3 +724,6 @@
     grid-area: 2 / 2 / 3 / 3;
   }
 }
+
+.bag-footer .bag-checkout { min-height:48px; background:var(--color-ink); color:var(--color-paper); }
+.bag-footer .bag-checkout:hover { background:#3b3229; }

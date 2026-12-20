@@ -1,7 +1,8 @@
 import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {BRANDS, type ShowroomProduct} from './lib/brands';
 import {collectionImageCount, prepareCollection, type CollectionAssets} from './lib/assets';
-import {StorefrontJournal, StorefrontProfile, StorefrontSearch, type Utility} from './components/StorefrontUtilities';
+import {StorefrontJournal, StorefrontProfile, type Utility} from './components/StorefrontUtilities';
+import SearchArchive from './components/SearchArchive';
 import StorefrontLoader from './components/StorefrontLoader';
 import ShopLookDrawer from './components/ShopLookDrawer';
 import {BAG_STORAGE, SAVED_STORAGE, persistShopState, restoreBag, restoreSaved} from './lib/shop-storage';
@@ -301,12 +302,13 @@ export default function App() {
   }, [clearStageModes]);
 
   const navigate = (next: SitePage, id?: string, productId?: string) => {
-    if (next === page && (next !== 'brands' || ((id ?? activeBrand.id) === activeBrand.id && !productId && !route.productId))) return;
+    if (next === page && (next === 'collection' || (next === 'journal' && route.id === id) ||
+        (next === 'brands' && (id ?? activeBrand.id) === activeBrand.id && !productId && !route.productId))) return;
     if (next !== 'collection') {
       clearStageModes();
       document.documentElement.classList.add('is-in');
     }
-    const hash = next === 'brands' && id ? `#brands/${id}${productId ? `/${productId}` : ''}` : `#${next}`;
+    const hash = next === 'brands' && id ? `#brands/${id}${productId ? `/${productId}` : ''}` : next === 'journal' && id ? `#journal/${id}` : `#${next}`;
     window.history.pushState(null, '', hash);
     setRoute(routeFromHash());
   };
@@ -429,7 +431,7 @@ export default function App() {
           </Suspense>
         </main>
       ) : page === 'journal' ? (
-        <StorefrontJournal onLook={openLook} />
+        <StorefrontJournal onLook={openLook} note={route.id} />
       ) : collection && !collectionProblem ? <>
       {/* Rail on the left, runway on the right (stacked, rail last, on small screens). */}
       <main data-real-life={reviewMode || undefined} data-silk-wipe={wipeOpen || undefined} className="stage-bg relative flex min-h-0 flex-1 flex-col-reverse md:flex-row">
@@ -539,7 +541,7 @@ export default function App() {
       <SavedDrawer open={savedOpen} items={saved} onDismiss={closeSaved} onRemove={removeSaved} onAdd={addSaved} onMoveAll={moveSaved} onShopLook={shopSavedLook} />
       {page === 'collection' && collection && !booting && <ShopLookDrawer lookIndex={shopLook} packshots={collection.packshots} bagCount={bagCount}
         onClose={() => setShopLook(null)} onAdd={add} onBag={openBag} />}
-      {utility==='search' && <StorefrontSearch onClose={()=>setUtility(null)} onBrand={(id,productId)=>{
+      {utility==='search' && <SearchArchive onClose={()=>setUtility(null)} onAdd={add} onJournal={note=>navigate('journal',note)} onBrand={(id,productId)=>{
         setUtility(null);
         if (productId) {
           setBrandReady('');
